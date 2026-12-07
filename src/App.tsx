@@ -94,13 +94,22 @@ const FEATURE_CARDS = [
   },
 ];
 
-const PIPELINE_BARS = [58, 88, 42, 96, 74, 62];
-
-const PIPELINE_STAGES = [
-  { label: 'New leads', percent: 88 },
-  { label: 'Qualified', percent: 68 },
-  { label: 'In negotiation', percent: 44 },
-  { label: 'Closed won', percent: 58 },
+const SOCIAL_LOGOS = [
+  {
+    name: 'TikTok',
+    src: './assets/aistudio/1000009010_c0cb072a.jpg',
+    fitClass: 'object-cover',
+  },
+  {
+    name: 'Instagram',
+    src: './assets/aistudio/1000009011_bc83dd7f.jpg',
+    fitClass: 'object-cover',
+  },
+  {
+    name: 'YouTube',
+    src: './assets/aistudio/1000009008_52bfe0be.webp',
+    fitClass: 'object-contain p-2',
+  },
 ];
 
 export default function App() {
@@ -189,21 +198,14 @@ export default function App() {
                 href="#features"
                 className="hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
-                Features
+                Biodata
               </a>
               <a
                 href="#solutions"
                 className="hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
-                Solutions
+                Profil
               </a>
-              <button
-                type="button"
-                onClick={openSolarSystem}
-                className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Plans
-              </button>
               <button
                 type="button"
                 onClick={openSolarSystem}
@@ -211,6 +213,12 @@ export default function App() {
               >
                 Learning
               </button>
+              <a
+                href="#cta"
+                className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                Arsip
+              </a>
             </nav>
 
             <button
@@ -218,7 +226,7 @@ export default function App() {
               onClick={openSolarSystem}
               className="px-4 py-2 rounded-full bg-white/[0.08] border border-white/15 text-white text-sm font-semibold hover:bg-white/[0.15] hover:border-white/30 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400"
             >
-              Get Started
+              Solar System
             </button>
           </div>
         </header>
@@ -250,16 +258,8 @@ export default function App() {
                 onClick={openSolarSystem}
                 className="pointer-events-auto w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-500 text-emerald-950 font-bold text-sm shadow-[0_0_28px_rgba(52,211,153,0.4)] hover:shadow-[0_0_40px_rgba(52,211,153,0.65)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-300"
               >
-                <span>Get Started Free</span>
+                <span>Mulai Belajar</span>
                 <ArrowRight className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={openSolarSystem}
-                className="pointer-events-auto w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-slate-900/75 border border-white/15 text-white font-semibold text-sm hover:bg-slate-800/85 hover:border-white/30 hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400"
-              >
-                <span>Schedule a Consult</span>
               </button>
             </div>
           </div>
@@ -334,90 +334,77 @@ export default function App() {
         <section id="solutions" className="min-h-screen py-24 md:py-32 flex items-center">
           <div className="max-w-[1240px] mx-auto px-6 md:px-8 w-full">
             <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-12 lg:gap-16 items-center">
-              <div>
-                <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-3">
-                  Built for Momentum
-                </p>
-                <h2
-                  className="text-3xl md:text-5xl font-extrabold leading-[1.12] tracking-tight mb-5 max-w-xl"
-                  style={{ textWrap: 'balance' }}
-                >
-                  See the whole funnel move in real time
-                </h2>
-                <p className="text-base md:text-lg text-slate-100/70 max-w-xl leading-relaxed mb-8">
-                  Every stage, every signal, every dollar — rendered live. Ascend gives operators
-                  the altitude to spot what&apos;s working and the controls to double down
-                  instantly.
-                </p>
+              <div className="pointer-events-auto bg-[#0d1424]/85 border border-white/10 rounded-2xl p-4 sm:p-5 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.8)]">
+                <div className="overflow-hidden rounded-xl border border-white/10 bg-slate-950">
+                  <img
+                    src="./assets/aistudio/1795819091127_abb4ab29.jpg"
+                    alt="Riffat Zaki Arrabani"
+                    referrerPolicy="no-referrer"
+                    className="w-full aspect-[16/10] object-cover object-[50%_25%] block"
+                  />
+                </div>
 
-                <button
-                  type="button"
-                  onClick={openSolarSystem}
-                  className="pointer-events-auto inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-500 text-emerald-950 font-bold text-sm shadow-[0_0_28px_rgba(52,211,153,0.4)] hover:shadow-[0_0_40px_rgba(52,211,153,0.65)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-300"
-                >
-                  <span>Get Started</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-5 px-1">
+                  <div>
+                    <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-1">
+                      Me N My Milestone
+                    </p>
+                    <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                      Riffat Zaki Arrabani
+                    </h2>
+                    <p className="text-xs text-white/60 mt-0.5">
+                      Kelas 9D · Bandung
+                    </p>
+                  </div>
 
-                <div className="flex flex-wrap gap-10 mt-12">
-                  <div>
-                    <div className="text-4xl font-extrabold text-white font-mono-tabular">3.4x</div>
-                    <div className="text-xs text-white/55 max-w-[140px] mt-1">
-                      Faster pipeline velocity
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-4xl font-extrabold text-white font-mono-tabular">92%</div>
-                    <div className="text-xs text-white/55 max-w-[140px] mt-1">
-                      Lead capture accuracy
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-4xl font-extrabold text-white font-mono-tabular">11k+</div>
-                    <div className="text-xs text-white/55 max-w-[140px] mt-1">
-                      Automated daily actions
-                    </div>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={openSolarSystem}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-500 text-emerald-950 font-bold text-sm shadow-[0_0_28px_rgba(52,211,153,0.4)] hover:shadow-[0_0_40px_rgba(52,211,153,0.65)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-300"
+                  >
+                    <span>Buka Solar System</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
 
-              {/* Pipeline Card */}
-              <button
-                type="button"
-                onClick={openSolarSystem}
-                className="pointer-events-auto text-left w-full bg-[#0d1424]/85 border border-white/10 rounded-2xl p-8 hover:border-emerald-400/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-400"
-              >
-                <div className="flex items-center justify-between mb-7">
-                  <span className="text-base font-bold text-white">Pipeline · Q3</span>
-                  <span className="font-mono-tabular text-xs font-semibold text-emerald-400">
-                    Live
-                  </span>
+              {/* Social Media Logos Card */}
+              <div className="pointer-events-auto text-left w-full bg-[#0d1424]/85 border border-white/10 rounded-2xl p-6 sm:p-8 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.8)]">
+                <div className="mb-6">
+                  <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-1">
+                    Social Media
+                  </p>
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                    TikTok, Instagram &amp; YouTube
+                  </h2>
                 </div>
 
-                <div className="flex items-end justify-between h-28 px-2 mb-8 border-b border-white/[0.08] gap-3">
-                  {PIPELINE_BARS.map((height, idx) => (
+                <div className="grid grid-cols-3 gap-4 sm:gap-6 py-2">
+                  {SOCIAL_LOGOS.map((logo) => (
                     <div
-                      key={idx}
-                      className="flex-1 rounded-t-md bg-gradient-to-b from-emerald-400 to-emerald-600 opacity-85 hover:opacity-100 transition-opacity"
-                      style={{ height: `${height}%` }}
-                    />
-                  ))}
-                </div>
-
-                <div className="flex flex-col gap-4">
-                  {PIPELINE_STAGES.map((stage) => (
-                    <div key={stage.label} className="flex items-center gap-5 text-sm">
-                      <span className="text-white/70 min-w-[110px]">{stage.label}</span>
-                      <div className="flex-1 h-1.5 bg-white/[0.08] rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400"
-                          style={{ width: `${stage.percent}%` }}
+                      key={logo.name}
+                      className="flex flex-col items-center text-center"
+                    >
+                      <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-black border border-white/10 flex items-center justify-center">
+                        <img
+                          src={logo.src}
+                          alt={logo.name}
+                          referrerPolicy="no-referrer"
+                          className={`w-full h-full ${logo.fitClass}`}
                         />
                       </div>
+                      <span className="text-sm font-bold text-white mt-3">
+                        {logo.name}
+                      </span>
                     </div>
                   ))}
                 </div>
-              </button>
+
+                <div className="mt-6 pt-5 border-t border-white/[0.08] flex items-center justify-between gap-4 text-xs text-white/60">
+                  <span>Riffat Zaki Arrabani</span>
+                  <span className="font-mono-tabular text-emerald-300">Kelas 9D</span>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -427,17 +414,16 @@ export default function App() {
           <div className="max-w-[1240px] mx-auto px-6 md:px-8 w-full flex justify-start">
             <div className="pointer-events-auto bg-[#0d1424]/85 border border-white/12 rounded-3xl p-10 md:p-14 max-w-[680px] w-full text-center shadow-[0_30px_70px_-15px_rgba(0,0,0,0.85)]">
               <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-3">
-                Ready When You Are
+                Me N My Milestone
               </p>
               <h2
                 className="text-3xl md:text-5xl font-extrabold leading-[1.1] tracking-tight mb-5"
                 style={{ textWrap: 'balance' }}
               >
-                Put your growth on a new trajectory
+                Jelajahi Semua Mata Pelajaran
               </h2>
               <p className="text-base text-slate-100/70 leading-relaxed mb-9 max-w-lg mx-auto">
-                Launch in minutes. No credit card. Cancel anytime. Join thousands of teams
-                compounding revenue on Ascend.
+                Pilih planet atau matahari di Solar System untuk melihat, membaca, dan menambahkan tugas Kelas 9D.
               </p>
 
               <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -446,16 +432,8 @@ export default function App() {
                   onClick={openSolarSystem}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-500 text-emerald-950 font-bold text-sm shadow-[0_0_28px_rgba(52,211,153,0.4)] hover:shadow-[0_0_40px_rgba(52,211,153,0.65)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-300"
                 >
-                  <span>Get Started</span>
+                  <span>Buka Solar System</span>
                   <ArrowRight className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={openSolarSystem}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-slate-900/75 border border-white/15 text-white font-semibold text-sm hover:bg-slate-800/85 hover:border-white/30 hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400"
-                >
-                  <span>Talk to Sales</span>
                 </button>
               </div>
             </div>
