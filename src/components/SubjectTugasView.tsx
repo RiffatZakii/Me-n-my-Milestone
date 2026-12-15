@@ -177,37 +177,28 @@ export function SubjectTugasView({
         await document.exitFullscreen();
       }
     } catch {
-      // The fixed overlay still works when the Fullscreen API is unavailable.
+      // The page-level fullscreen mode still works without the Fullscreen API.
     }
   }, [focusFullscreenButton]);
 
+  // Page-level fullscreen ("mode layar penuh"): hides every add-tugas control
+  // so the page only presents tugas that have already been uploaded.
   const enterFullscreen = useCallback(async () => {
+    setIsAddOpen(false);
+    setFormError(null);
     setIsFullscreen(true);
     try {
       if (!document.fullscreenElement) {
         await document.documentElement.requestFullscreen?.();
       }
     } catch {
-      // Fall back to the fixed over-screen overlay (e.g. iPhone Safari).
+      // Fall back to the in-page fullscreen mode (e.g. iPhone Safari).
     }
   }, []);
 
-  // Lock page scroll while the preview covers the screen, and mirror native
-  // fullscreen exits (Esc, back gesture) back into our overlay state.
+  // Mirror native fullscreen exits (Esc, browser UI) back into our mode.
   useEffect(() => {
     if (!isFullscreen) return;
-
-    const root = document.documentElement;
-    const previousRootOverflow = root.style.overflow;
-    const previousBodyOverflow = document.body.style.overflow;
-    const previousRootOverscroll = root.style.overscrollBehavior;
-    const previousBodyOverscroll = document.body.style.overscrollBehavior;
-    // The page scrollbar lives on <html>, so hide overflow on both elements
-    // or a scrollbar strip keeps showing beside the fixed fullscreen panel.
-    root.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
-    root.style.overscrollBehavior = 'none';
-    document.body.style.overscrollBehavior = 'none';
 
     const handleFullscreenChange = () => {
       if (!document.fullscreenElement) {
@@ -217,10 +208,6 @@ export function SubjectTugasView({
     document.addEventListener('fullscreenchange', handleFullscreenChange);
 
     return () => {
-      root.style.overflow = previousRootOverflow;
-      document.body.style.overflow = previousBodyOverflow;
-      root.style.overscrollBehavior = previousRootOverscroll;
-      document.body.style.overscrollBehavior = previousBodyOverscroll;
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
     };
   }, [isFullscreen]);
@@ -255,13 +242,6 @@ export function SubjectTugasView({
     () => assignments.find((item) => item.id === selectedId) ?? assignments[0] ?? null,
     [assignments, selectedId],
   );
-
-  // Close fullscreen when the selected tugas disappears (e.g. it was deleted).
-  useEffect(() => {
-    if (!selectedFile && isFullscreen) {
-      void exitFullscreen();
-    }
-  }, [exitFullscreen, isFullscreen, selectedFile]);
 
   const openAddModal = () => {
     setFormError(null);
@@ -451,14 +431,47 @@ export function SubjectTugasView({
             </button>
           </nav>
 
-          <button
-            type="button"
-            onClick={onBackToSolar}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] border border-white/15 text-white text-sm font-semibold hover:bg-white/[0.15] hover:border-white/30 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back</span>
-          </button>
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              ref={fullscreenButtonRef}
+              type="button"
+              onClick={isFullscreen ? exitFullscreen : enterFullscreen}
+              aria-label={
+                isFullscreen
+                  ? 'Keluar dari mode layar penuh'
+                  : 'Masuk ke mode layar penuh'
+              }
+              aria-pressed={isFullscreen}
+              title={
+                isFullscreen
+                  ? 'Keluar dari layar penuh (Esc)'
+                  : 'Layar penuh: sembunyikan tombol tambah tugas'
+              }
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-sm font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                isFullscreen
+                  ? 'bg-emerald-400 border-emerald-300 text-emerald-950 hover:bg-emerald-300'
+                  : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/[0.15] hover:border-white/30'
+              }`}
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-4 h-4" />
+              ) : (
+                <Maximize2 className="w-4 h-4" />
+              )}
+              <span className="hidden sm:inline">
+                {isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onBackToSolar}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] border border-white/15 text-white text-sm font-semibold hover:bg-white/[0.15] hover:border-white/30 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -499,15 +512,17 @@ export function SubjectTugasView({
               <span>Lihat File Tugas</span>
             </a>
 
-            <button
-              type="button"
-              onClick={openAddModal}
-              aria-label={`Tambah Tugas ${title}`}
-              className="pointer-events-auto w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-emerald-500/15 border border-emerald-400/45 text-emerald-200 font-semibold text-sm hover:bg-emerald-500/25 hover:border-emerald-300 hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-300"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tambah Tugas</span>
-            </button>
+            {!isFullscreen && (
+              <button
+                type="button"
+                onClick={openAddModal}
+                aria-label={`Tambah Tugas ${title}`}
+                className="pointer-events-auto w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-emerald-500/15 border border-emerald-400/45 text-emerald-200 font-semibold text-sm hover:bg-emerald-500/25 hover:border-emerald-300 hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-300"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Tugas</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -537,18 +552,26 @@ export function SubjectTugasView({
               >
                 Daftar File Tugas
               </h2>
-              <p className="text-base md:text-lg text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-8">
-                Kumpulan tugas {title} kelas 9D. Klik tombol + untuk menambahkan file PDF, gambar, tautan, atau catatan tugas baru.
+              <p
+                className={`text-base md:text-lg text-slate-100/75 max-w-xl leading-relaxed text-pretty ${
+                  isFullscreen ? 'mb-0' : 'mb-8'
+                }`}
+              >
+                {isFullscreen
+                  ? `Kumpulan tugas ${title} kelas 9D yang sudah diunggah.`
+                  : `Kumpulan tugas ${title} kelas 9D. Klik tombol + untuk menambahkan file PDF, gambar, tautan, atau catatan tugas baru.`}
               </p>
 
-              <button
-                type="button"
-                onClick={openAddModal}
-                className="pointer-events-auto inline-flex items-center gap-2 px-5 py-3 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-500 text-emerald-950 font-bold text-sm shadow-[0_0_24px_rgba(52,211,153,0.35)] hover:shadow-[0_0_36px_rgba(52,211,153,0.55)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-300"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Tambah Tugas</span>
-              </button>
+              {!isFullscreen && (
+                <button
+                  type="button"
+                  onClick={openAddModal}
+                  className="pointer-events-auto inline-flex items-center gap-2 px-5 py-3 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-500 text-emerald-950 font-bold text-sm shadow-[0_0_24px_rgba(52,211,153,0.35)] hover:shadow-[0_0_36px_rgba(52,211,153,0.55)] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-300"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Tambah Tugas</span>
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -617,7 +640,7 @@ export function SubjectTugasView({
               )}
 
               {/* Plus (+) Card to add tugas */}
-              {!isLoading && (
+              {!isLoading && !isFullscreen && (
                 <button
                   type="button"
                   onClick={openAddModal}
@@ -636,6 +659,12 @@ export function SubjectTugasView({
                     </p>
                   </div>
                 </button>
+              )}
+
+              {!isLoading && isFullscreen && assignments.length === 0 && (
+                <div className="pointer-events-auto md:col-span-2 bg-[#0d1424]/80 border border-white/10 rounded-2xl p-8 text-center text-sm text-slate-100/65">
+                  Belum ada tugas yang diunggah untuk {title}.
+                </div>
               )}
             </div>
           </div>
@@ -675,7 +704,9 @@ export function SubjectTugasView({
                     Belum Ada Tugas {title}
                   </h2>
                   <p className="text-base text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-7">
-                    Tambahkan file tugas pertamamu menggunakan tombol + agar bisa dilihat langsung di pratinjau dokumen.
+                    {isFullscreen
+                      ? `Tugas ${title} yang sudah diunggah akan tampil di sini beserta pratinjau dokumennya.`
+                      : 'Tambahkan file tugas pertamamu menggunakan tombol + agar bisa dilihat langsung di pratinjau dokumen.'}
                   </p>
                 </>
               )}
@@ -709,30 +740,19 @@ export function SubjectTugasView({
                 })}
               </div>
 
-              <button
-                type="button"
-                onClick={openAddModal}
-                className="pointer-events-auto w-full px-4 py-3 rounded-xl border border-dashed border-emerald-400/35 bg-[#0d1424]/55 text-emerald-300 hover:bg-emerald-500/15 hover:border-emerald-400/65 transition-colors flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Tambah Tugas</span>
-              </button>
+              {!isFullscreen && (
+                <button
+                  type="button"
+                  onClick={openAddModal}
+                  className="pointer-events-auto w-full px-4 py-3 rounded-xl border border-dashed border-emerald-400/35 bg-[#0d1424]/55 text-emerald-300 hover:bg-emerald-500/15 hover:border-emerald-400/65 transition-colors flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Tambah Tugas</span>
+                </button>
+              )}
             </div>
 
-            <div
-              className={`pointer-events-auto text-left w-full min-w-0 ${
-                isFullscreen
-                  ? 'fixed inset-0 z-[700] flex h-[100dvh] flex-col overflow-hidden bg-[radial-gradient(circle_at_50%_0%,#0a1a33_0%,#03050c_60%)] p-3 sm:p-5 lg:p-6'
-                  : 'rounded-2xl border border-white/10 bg-[#0d1424]/85 p-4 sm:p-5'
-              }`}
-              role={isFullscreen ? 'dialog' : undefined}
-              aria-modal={isFullscreen ? true : undefined}
-              aria-label={
-                isFullscreen
-                  ? `Pratinjau layar penuh ${selectedFile?.title || title}`
-                  : undefined
-              }
-            >
+            <div className="pointer-events-auto text-left w-full min-w-0 rounded-2xl border border-white/10 bg-[#0d1424]/85 p-4 sm:p-5">
               <div className="flex items-center justify-between gap-3 sm:gap-4 mb-3 px-1">
                 <span className="type-meta min-w-0 font-semibold text-white/80 truncate">
                   {selectedFile?.fileName || selectedFile?.title || `${title} · Pratinjau`}
@@ -748,30 +768,6 @@ export function SubjectTugasView({
                       <span className="hidden sm:inline">Unduh</span>
                     </a>
                   )}
-                  {selectedFile && (
-                    <button
-                      ref={fullscreenButtonRef}
-                      type="button"
-                      onClick={isFullscreen ? exitFullscreen : enterFullscreen}
-                      aria-label={
-                        isFullscreen
-                          ? 'Keluar dari layar penuh'
-                          : 'Buka pratinjau layar penuh'
-                      }
-                      aria-pressed={isFullscreen}
-                      title={isFullscreen ? 'Keluar dari layar penuh (Esc)' : 'Layar penuh'}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-2 text-xs font-semibold text-white/80 hover:border-emerald-400/45 hover:bg-emerald-500/15 hover:text-emerald-200 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      {isFullscreen ? (
-                        <Minimize2 className="w-3.5 h-3.5" />
-                      ) : (
-                        <Maximize2 className="w-3.5 h-3.5" />
-                      )}
-                      <span className="hidden sm:inline">
-                        {isFullscreen ? 'Keluar' : 'Layar Penuh'}
-                      </span>
-                    </button>
-                  )}
                   <span className="type-label text-emerald-400 whitespace-nowrap">
                     {selectedFile ? getKindBadge(selectedFile.kind) : 'KOSONG'}
                   </span>
@@ -779,11 +775,7 @@ export function SubjectTugasView({
               </div>
 
               {!selectedFile ? (
-                <div
-                  className={`w-full rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center ${
-                    isFullscreen ? 'flex-1 min-h-0' : 'h-[540px]'
-                  }`}
-                >
+                <div className="w-full h-[540px] rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center">
                   <div className="w-14 h-14 rounded-2xl bg-emerald-500/12 border border-emerald-400/25 flex items-center justify-center text-emerald-300 mb-4">
                     <Plus className="w-7 h-7" />
                   </div>
@@ -791,29 +783,25 @@ export function SubjectTugasView({
                     Belum ada dokumen yang dipilih
                   </h3>
                   <p className="text-sm text-slate-100/70 max-w-sm leading-relaxed text-pretty mb-6">
-                    Klik tombol di bawah untuk mengunggah tugas PDF, gambar, tautan, atau catatan untuk {title}.
+                    {isFullscreen
+                      ? `Belum ada tugas yang diunggah untuk ${title}.`
+                      : `Klik tombol di bawah untuk mengunggah tugas PDF, gambar, tautan, atau catatan untuk ${title}.`}
                   </p>
-                  <button
-                    type="button"
-                    onClick={openAddModal}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-500 text-emerald-950 font-bold text-sm hover:brightness-105 transition-all cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Tambah Tugas</span>
-                  </button>
+                  {!isFullscreen && (
+                    <button
+                      type="button"
+                      onClick={openAddModal}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-500 text-emerald-950 font-bold text-sm hover:brightness-105 transition-all cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Tambah Tugas</span>
+                    </button>
+                  )}
                 </div>
               ) : selectedFile.kind === 'pdf' || selectedFile.kind === 'image' ? (
-                <TugasCoverPreview
-                  file={selectedFile}
-                  src={activePreviewUrl}
-                  fullscreen={isFullscreen}
-                />
+                <TugasCoverPreview file={selectedFile} src={activePreviewUrl} />
               ) : selectedFile.kind === 'link' && selectedFile.externalUrl ? (
-                <div
-                  className={`w-full rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center ${
-                    isFullscreen ? 'flex-1 min-h-0' : 'h-[540px]'
-                  }`}
-                >
+                <div className="w-full h-[540px] rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center">
                   <div className="w-12 h-12 rounded-2xl bg-emerald-500/12 border border-emerald-400/25 flex items-center justify-center text-emerald-300 mb-4">
                     <Link2 className="w-6 h-6" />
                   </div>
@@ -837,11 +825,7 @@ export function SubjectTugasView({
                   </a>
                 </div>
               ) : selectedFile.kind === 'file' && activePreviewUrl ? (
-                <div
-                  className={`w-full rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center ${
-                    isFullscreen ? 'flex-1 min-h-0' : 'h-[540px]'
-                  }`}
-                >
+                <div className="w-full h-[540px] rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center">
                   <div className="w-12 h-12 rounded-2xl bg-emerald-500/12 border border-emerald-400/25 flex items-center justify-center text-emerald-300 mb-4">
                     <FileText className="w-6 h-6" />
                   </div>
@@ -861,13 +845,7 @@ export function SubjectTugasView({
                   </a>
                 </div>
               ) : (
-                <div
-                  className={`w-full rounded-xl bg-slate-950 border border-white/10 p-6 sm:p-8 overflow-y-auto ${
-                    isFullscreen
-                      ? 'flex-1 min-h-0 max-w-3xl mx-auto'
-                      : 'h-[540px]'
-                  }`}
-                >
+                <div className="w-full h-[540px] rounded-xl bg-slate-950 border border-white/10 p-6 sm:p-8 overflow-y-auto">
                   <p className="type-meta text-emerald-300/90 mb-2">
                     {selectedFile.meta}
                   </p>
@@ -948,7 +926,7 @@ export function SubjectTugasView({
       </footer>
 
       {/* Tambah Tugas Modal */}
-      {isAddOpen && (
+      {isAddOpen && !isFullscreen && (
         <div
           className="fixed inset-0 z-[800] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm pointer-events-auto"
           role="dialog"

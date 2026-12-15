@@ -38,8 +38,6 @@ const RENDER_TARGET_WIDTH = 1400;
 interface TugasCoverPreviewProps {
   file: StoredTugas;
   src?: string;
-  /** When true the card stretches to fill the available fullscreen panel. */
-  fullscreen?: boolean;
 }
 
 /**
@@ -50,7 +48,7 @@ interface TugasCoverPreviewProps {
  * shown as a single slide. The document is decoded lazily with pdf.js so the
  * main bundle stays untouched until a PDF preview is actually needed.
  */
-export function TugasCoverPreview({ file, src, fullscreen = false }: TugasCoverPreviewProps) {
+export function TugasCoverPreview({ file, src }: TugasCoverPreviewProps) {
   const [pdfDoc, setPdfDoc] = useState<PdfDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(1);
   const [page, setPage] = useState(1);
@@ -208,28 +206,6 @@ export function TugasCoverPreview({ file, src, fullscreen = false }: TugasCoverP
     };
   }, [pdfDoc, page, file.kind]);
 
-  // In fullscreen, the arrow keys should page the document even while focus
-  // sits on the fullscreen toggle or a dot. When focus is already inside the
-  // card, the card's own key handler below takes care of it instead.
-  useEffect(() => {
-    if (!fullscreen || !canPaginate) return;
-
-    const handleWindowKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (rootRef.current?.contains(event.target as Node)) return;
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        goPrev();
-      } else if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        goNext();
-      }
-    };
-
-    window.addEventListener('keydown', handleWindowKeyDown);
-    return () => window.removeEventListener('keydown', handleWindowKeyDown);
-  }, [canPaginate, fullscreen, goNext, goPrev]);
-
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!canPaginate) return;
     if (event.key === 'ArrowLeft') {
@@ -262,9 +238,7 @@ export function TugasCoverPreview({ file, src, fullscreen = false }: TugasCoverP
   return (
     <div
       ref={rootRef}
-      className={`group relative w-full overflow-hidden rounded-xl border border-white/10 bg-[#060b16] focus-visible:outline-2 focus-visible:outline-emerald-400 ${
-        fullscreen ? 'min-h-0 flex-1' : 'aspect-[16/9] min-h-[300px]'
-      }`}
+      className="group relative w-full overflow-hidden rounded-xl border border-white/10 bg-[#060b16] aspect-[16/9] min-h-[300px] focus-visible:outline-2 focus-visible:outline-emerald-400"
       tabIndex={canPaginate ? 0 : -1}
       role="region"
       aria-label={`Pratinjau ${file.title}`}
@@ -288,9 +262,7 @@ export function TugasCoverPreview({ file, src, fullscreen = false }: TugasCoverP
                 ? `Halaman ${page} dari ${numPages} - ${file.title}`
                 : file.title
             }
-            className={`relative z-10 h-full w-full object-contain ${
-              fullscreen ? 'p-3 sm:p-6 md:p-8' : 'p-2 sm:p-3'
-            }`}
+            className="relative z-10 h-full w-full object-contain p-2 sm:p-3"
             draggable={false}
             onError={() => setHasError(true)}
             onLoad={() => setHasError(false)}
@@ -345,11 +317,7 @@ export function TugasCoverPreview({ file, src, fullscreen = false }: TugasCoverP
             type="button"
             onClick={goPrev}
             aria-label="Halaman sebelumnya"
-            className={`absolute left-3 top-1/2 z-30 -translate-y-1/2 grid place-items-center w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-black/45 border border-white/15 text-white backdrop-blur-sm transition-all cursor-pointer hover:bg-emerald-400 hover:text-emerald-950 hover:border-emerald-300 ${
-              fullscreen
-                ? 'opacity-100'
-                : 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100'
-            }`}
+            className="absolute left-3 top-1/2 z-30 -translate-y-1/2 grid place-items-center w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-black/45 border border-white/15 text-white backdrop-blur-sm transition-all cursor-pointer hover:bg-emerald-400 hover:text-emerald-950 hover:border-emerald-300 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -358,11 +326,7 @@ export function TugasCoverPreview({ file, src, fullscreen = false }: TugasCoverP
             type="button"
             onClick={goNext}
             aria-label="Halaman berikutnya"
-            className={`absolute right-3 top-1/2 z-30 -translate-y-1/2 grid place-items-center w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-black/45 border border-white/15 text-white backdrop-blur-sm transition-all cursor-pointer hover:bg-emerald-400 hover:text-emerald-950 hover:border-emerald-300 ${
-              fullscreen
-                ? 'opacity-100'
-                : 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100'
-            }`}
+            className="absolute right-3 top-1/2 z-30 -translate-y-1/2 grid place-items-center w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-black/45 border border-white/15 text-white backdrop-blur-sm transition-all cursor-pointer hover:bg-emerald-400 hover:text-emerald-950 hover:border-emerald-300 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
