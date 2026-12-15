@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from 'react';
 import {
   ArrowLeft,
   Download,
@@ -7,6 +16,8 @@ import {
   FileText,
   Image as ImageIcon,
   Link2,
+  Maximize2,
+  Minimize2,
   Plus,
   StickyNote,
   Trash2,
@@ -96,6 +107,7 @@ export function SubjectTugasView({
   const [isLoading, setIsLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [objectUrls, setObjectUrls] = useState<Record<string, string>>({});
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Add Tugas modal state
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -110,6 +122,7 @@ export function SubjectTugasView({
   const [formError, setFormError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
 
   // Load saved assignments from IndexedDB for this planet/sun
   useEffect(() => {
@@ -150,25 +163,105 @@ export function SubjectTugasView({
     };
   }, [assignments]);
 
-  // Escape key: close modal first if open, otherwise navigate back to Solar System
+  const focusFullscreenButton = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      fullscreenButtonRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  const exitFullscreen = useCallback(async () => {
+    setIsFullscreen(false);
+    focusFullscreenButton();
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // The fixed overlay still works when the Fullscreen API is unavailable.
+    }
+  }, [focusFullscreenButton]);
+
+  const enterFullscreen = useCallback(async () => {
+    setIsFullscreen(true);
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen?.();
+      }
+    } catch {
+      // Fall back to the fixed over-screen overlay (e.g. iPhone Safari).
+    }
+  }, []);
+
+  // Lock page scroll while the preview covers the screen, and mirror native
+  // fullscreen exits (Esc, back gesture) back into our overlay state.
+  useEffect(() => {
+    if (!isFullscreen) return;
+
+    const root = document.documentElement;
+    const previousRootOverflow = root.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousRootOverscroll = root.style.overscrollBehavior;
+    const previousBodyOverscroll = document.body.style.overscrollBehavior;
+    // The page scrollbar lives on <html>, so hide overflow on both elements
+    // or a scrollbar strip keeps showing beside the fixed fullscreen panel.
+    root.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    root.style.overscrollBehavior = 'none';
+    document.body.style.overscrollBehavior = 'none';
+
+    const handleFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+
+    return () => {
+      root.style.overflow = previousRootOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+      root.style.overscrollBehavior = previousRootOverscroll;
+      document.body.style.overscrollBehavior = previousBodyOverscroll;
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
+  }, [isFullscreen]);
+
+  // Never leave native fullscreen behind if this view unmounts.
+  useEffect(
+    () => () => {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+    },
+    [],
+  );
+
+  // Escape key: close modal first, then leave fullscreen, then navigate back.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (isAddOpen) {
-          setIsAddOpen(false);
-        } else {
-          onBackToSolar();
-        }
+      if (e.key !== 'Escape') return;
+      if (isAddOpen) {
+        setIsAddOpen(false);
+      } else if (isFullscreen) {
+        void exitFullscreen();
+      } else {
+        onBackToSolar();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isAddOpen, onBackToSolar]);
+  }, [exitFullscreen, isAddOpen, isFullscreen, onBackToSolar]);
 
   const selectedFile = useMemo(
     () => assignments.find((item) => item.id === selectedId) ?? assignments[0] ?? null,
     [assignments, selectedId],
   );
+
+  // Close fullscreen when the selected tugas disappears (e.g. it was deleted).
+  useEffect(() => {
+    if (!selectedFile && isFullscreen) {
+      void exitFullscreen();
+    }
+  }, [exitFullscreen, isFullscreen, selectedFile]);
 
   const openAddModal = () => {
     setFormError(null);
@@ -276,8 +369,12 @@ export function SubjectTugasView({
           .getElementById('subject-viewer')
           ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
-    } catch {
-      setFormError('Gagal menyimpan tugas. Silakan coba lagi.');
+    } catch (error) {
+      setFormError(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Gagal menyimpan tugas. Silakan coba lagi.',
+      );
     } finally {
       setIsSaving(false);
     }
@@ -420,7 +517,7 @@ export function SubjectTugasView({
       {/* Spacer Strip */}
       <section className="py-16 md:py-20 text-center">
         <div className="max-w-[1240px] mx-auto px-6 md:px-8">
-          <p className="font-mono-tabular text-xs tracking-[0.18em] uppercase text-white/45 mb-8">
+          <p className="type-label-quiet text-white/50 mb-8">
             {title} · {assignments.length} File Tugas
           </p>
         </div>
@@ -431,7 +528,7 @@ export function SubjectTugasView({
         <div className="max-w-[1240px] mx-auto px-6 md:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-[0.75fr_1.25fr] gap-12 items-start">
             <div>
-              <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-3">
+              <p className="type-label text-emerald-300 mb-3">
                 {title}
               </p>
               <h2
@@ -440,7 +537,7 @@ export function SubjectTugasView({
               >
                 Daftar File Tugas
               </h2>
-              <p className="text-base md:text-lg text-slate-100/70 max-w-xl leading-relaxed mb-8">
+              <p className="text-base md:text-lg text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-8">
                 Kumpulan tugas {title} kelas 9D. Klik tombol + untuk menambahkan file PDF, gambar, tautan, atau catatan tugas baru.
               </p>
 
@@ -478,18 +575,18 @@ export function SubjectTugasView({
                           <div className="w-10 h-10 rounded-xl bg-emerald-500/12 border border-emerald-400/25 flex items-center justify-center text-emerald-300">
                             <Icon className="w-5 h-5" />
                           </div>
-                          <span className="font-mono-tabular text-xs text-white/45">
+                          <span className="type-label-quiet text-white/50">
                             {numPrefix} · {getKindBadge(file.kind)}
                           </span>
                         </div>
 
-                        <p className="font-mono-tabular text-xs text-emerald-300/90 mb-2">
+                        <p className="type-meta text-emerald-300/90 mb-2">
                           {file.meta}
                         </p>
-                        <h3 className="text-lg font-bold text-white mb-2.5 leading-snug">
+                        <h3 className="text-lg font-bold text-white mb-2.5 leading-snug tracking-[-0.01em] text-pretty">
                           {file.title}
                         </h3>
-                        <p className="text-sm text-slate-100/70 leading-relaxed">
+                        <p className="text-sm text-slate-100/75 leading-relaxed text-pretty">
                           {file.summary}
                         </p>
                       </div>
@@ -550,7 +647,7 @@ export function SubjectTugasView({
         <div className="max-w-[1240px] mx-auto px-6 md:px-8 w-full">
           <div className="grid grid-cols-1 lg:grid-cols-[0.85fr_1.15fr] gap-10 lg:gap-14 items-start">
             <div>
-              <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-3">
+              <p className="type-label text-emerald-300 mb-3">
                 Pratinjau Dokumen
               </p>
 
@@ -562,10 +659,10 @@ export function SubjectTugasView({
                   >
                     {selectedFile.title}
                   </h2>
-                  <p className="font-mono-tabular text-xs text-emerald-300/85 mb-4">
+                  <p className="type-meta text-emerald-300/90 mb-4">
                     {selectedFile.meta}
                   </p>
-                  <p className="text-base text-slate-100/70 max-w-xl leading-relaxed mb-7">
+                  <p className="text-base text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-7">
                     {selectedFile.summary}
                   </p>
                 </>
@@ -577,7 +674,7 @@ export function SubjectTugasView({
                   >
                     Belum Ada Tugas {title}
                   </h2>
-                  <p className="text-base text-slate-100/70 max-w-xl leading-relaxed mb-7">
+                  <p className="text-base text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-7">
                     Tambahkan file tugas pertamamu menggunakan tombol + agar bisa dilihat langsung di pratinjau dokumen.
                   </p>
                 </>
@@ -600,7 +697,11 @@ export function SubjectTugasView({
                       <span className="text-sm font-semibold truncate">
                         {idx + 1}. {file.title}
                       </span>
-                      <span className="font-mono-tabular text-xs text-emerald-300 shrink-0">
+                      <span
+                        className={`type-meta shrink-0 ${
+                          active ? 'text-emerald-300' : 'text-white/45'
+                        }`}
+                      >
                         {active ? 'Aktif' : 'Pilih'}
                       </span>
                     </button>
@@ -618,37 +719,78 @@ export function SubjectTugasView({
               </button>
             </div>
 
-            <div className="pointer-events-auto text-left w-full bg-[#0d1424]/85 border border-white/10 rounded-2xl p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-4 mb-3 px-1">
-                <span className="font-mono-tabular text-xs font-medium text-white/75 truncate">
+            <div
+              className={`pointer-events-auto text-left w-full ${
+                isFullscreen
+                  ? 'fixed inset-0 z-[700] flex h-[100dvh] flex-col overflow-hidden bg-[radial-gradient(circle_at_50%_0%,#0a1a33_0%,#03050c_60%)] p-3 sm:p-5 lg:p-6'
+                  : 'rounded-2xl border border-white/10 bg-[#0d1424]/85 p-4 sm:p-5'
+              }`}
+              role={isFullscreen ? 'dialog' : undefined}
+              aria-modal={isFullscreen ? true : undefined}
+              aria-label={
+                isFullscreen
+                  ? `Pratinjau layar penuh ${selectedFile?.title || title}`
+                  : undefined
+              }
+            >
+              <div className="flex items-center justify-between gap-3 sm:gap-4 mb-3 px-1">
+                <span className="type-meta min-w-0 font-semibold text-white/80 truncate">
                   {selectedFile?.fileName || selectedFile?.title || `${title} · Pratinjau`}
                 </span>
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                   {selectedFile && activePreviewUrl && (
                     <a
                       href={activePreviewUrl}
                       download={selectedFile.fileName || `${selectedFile.title}`}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-white/75 hover:text-emerald-300 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-2 text-xs font-semibold text-white/80 hover:border-emerald-400/40 hover:bg-emerald-500/15 hover:text-emerald-200 transition-colors whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Unduh</span>
+                      <span className="hidden sm:inline">Unduh</span>
                     </a>
                   )}
-                  <span className="font-mono-tabular text-xs font-semibold text-emerald-400 whitespace-nowrap">
+                  {selectedFile && (
+                    <button
+                      ref={fullscreenButtonRef}
+                      type="button"
+                      onClick={isFullscreen ? exitFullscreen : enterFullscreen}
+                      aria-label={
+                        isFullscreen
+                          ? 'Keluar dari layar penuh'
+                          : 'Buka pratinjau layar penuh'
+                      }
+                      aria-pressed={isFullscreen}
+                      title={isFullscreen ? 'Keluar dari layar penuh (Esc)' : 'Layar penuh'}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-2 text-xs font-semibold text-white/80 hover:border-emerald-400/45 hover:bg-emerald-500/15 hover:text-emerald-200 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {isFullscreen ? (
+                        <Minimize2 className="w-3.5 h-3.5" />
+                      ) : (
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      )}
+                      <span className="hidden sm:inline">
+                        {isFullscreen ? 'Keluar' : 'Layar Penuh'}
+                      </span>
+                    </button>
+                  )}
+                  <span className="type-label text-emerald-400 whitespace-nowrap">
                     {selectedFile ? getKindBadge(selectedFile.kind) : 'KOSONG'}
                   </span>
                 </div>
               </div>
 
               {!selectedFile ? (
-                <div className="w-full h-[540px] rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center">
+                <div
+                  className={`w-full rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center ${
+                    isFullscreen ? 'flex-1 min-h-0' : 'h-[540px]'
+                  }`}
+                >
                   <div className="w-14 h-14 rounded-2xl bg-emerald-500/12 border border-emerald-400/25 flex items-center justify-center text-emerald-300 mb-4">
                     <Plus className="w-7 h-7" />
                   </div>
                   <h3 className="text-lg font-bold text-white mb-2">
                     Belum ada dokumen yang dipilih
                   </h3>
-                  <p className="text-sm text-slate-100/60 max-w-sm mb-6">
+                  <p className="text-sm text-slate-100/70 max-w-sm leading-relaxed text-pretty mb-6">
                     Klik tombol di bawah untuk mengunggah tugas PDF, gambar, tautan, atau catatan untuk {title}.
                   </p>
                   <button
@@ -661,19 +803,27 @@ export function SubjectTugasView({
                   </button>
                 </div>
               ) : selectedFile.kind === 'pdf' || selectedFile.kind === 'image' ? (
-                <TugasCoverPreview file={selectedFile} src={activePreviewUrl} />
+                <TugasCoverPreview
+                  file={selectedFile}
+                  src={activePreviewUrl}
+                  fullscreen={isFullscreen}
+                />
               ) : selectedFile.kind === 'link' && selectedFile.externalUrl ? (
-                <div className="w-full h-[540px] rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center">
+                <div
+                  className={`w-full rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center ${
+                    isFullscreen ? 'flex-1 min-h-0' : 'h-[540px]'
+                  }`}
+                >
                   <div className="w-12 h-12 rounded-2xl bg-emerald-500/12 border border-emerald-400/25 flex items-center justify-center text-emerald-300 mb-4">
                     <Link2 className="w-6 h-6" />
                   </div>
-                  <h3 className="text-xl font-bold text-white mb-2 max-w-md">
+                  <h3 className="text-xl font-bold text-white mb-2 max-w-md text-balance">
                     {selectedFile.title}
                   </h3>
-                  <p className="text-sm text-slate-100/70 max-w-md mb-4 leading-relaxed">
+                  <p className="text-sm text-slate-100/75 max-w-md mb-4 leading-relaxed text-pretty">
                     {selectedFile.summary}
                   </p>
-                  <p className="font-mono-tabular text-xs text-emerald-300/80 break-all max-w-md mb-6">
+                  <p className="type-meta font-medium text-emerald-300/80 break-all max-w-md mb-6 leading-relaxed">
                     {selectedFile.externalUrl}
                   </p>
                   <a
@@ -687,14 +837,18 @@ export function SubjectTugasView({
                   </a>
                 </div>
               ) : selectedFile.kind === 'file' && activePreviewUrl ? (
-                <div className="w-full h-[540px] rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center">
+                <div
+                  className={`w-full rounded-xl bg-slate-950 border border-white/10 flex flex-col items-center justify-center p-8 text-center ${
+                    isFullscreen ? 'flex-1 min-h-0' : 'h-[540px]'
+                  }`}
+                >
                   <div className="w-12 h-12 rounded-2xl bg-emerald-500/12 border border-emerald-400/25 flex items-center justify-center text-emerald-300 mb-4">
                     <FileText className="w-6 h-6" />
                   </div>
-                  <h3 className="text-xl font-bold text-white mb-2">
+                  <h3 className="text-xl font-bold text-white mb-2 max-w-lg text-balance">
                     {selectedFile.fileName || selectedFile.title}
                   </h3>
-                  <p className="text-sm text-slate-100/70 max-w-md mb-6 leading-relaxed">
+                  <p className="text-sm text-slate-100/75 max-w-md mb-6 leading-relaxed text-pretty">
                     {selectedFile.summary}
                   </p>
                   <a
@@ -707,14 +861,20 @@ export function SubjectTugasView({
                   </a>
                 </div>
               ) : (
-                <div className="w-full h-[540px] rounded-xl bg-slate-950 border border-white/10 p-8 overflow-y-auto">
-                  <p className="font-mono-tabular text-xs text-emerald-300 mb-2">
+                <div
+                  className={`w-full rounded-xl bg-slate-950 border border-white/10 p-6 sm:p-8 overflow-y-auto ${
+                    isFullscreen
+                      ? 'flex-1 min-h-0 max-w-3xl mx-auto'
+                      : 'h-[540px]'
+                  }`}
+                >
+                  <p className="type-meta text-emerald-300/90 mb-2">
                     {selectedFile.meta}
                   </p>
-                  <h3 className="text-2xl font-bold text-white mb-4">
+                  <h3 className="text-2xl font-bold text-white mb-4 tracking-[-0.01em] text-balance">
                     {selectedFile.title}
                   </h3>
-                  <p className="text-base text-slate-100/80 leading-relaxed whitespace-pre-wrap">
+                  <p className="text-base text-slate-100/80 leading-[1.75] whitespace-pre-wrap text-pretty">
                     {selectedFile.summary}
                   </p>
                 </div>
@@ -728,7 +888,7 @@ export function SubjectTugasView({
       <section className="min-h-[75vh] flex items-center py-24">
         <div className="max-w-[1240px] mx-auto px-6 md:px-8 w-full flex justify-start">
           <div className="pointer-events-auto bg-[#0d1424]/85 border border-white/12 rounded-3xl p-10 md:p-14 max-w-[680px] w-full text-center shadow-[0_30px_70px_-15px_rgba(0,0,0,0.85)]">
-            <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-3">
+            <p className="type-label text-emerald-300 mb-3">
               {title}
             </p>
             <h2
@@ -737,8 +897,8 @@ export function SubjectTugasView({
             >
               Arsip Tugas {title}
             </h2>
-            <p className="text-base text-slate-100/70 leading-relaxed mb-9 max-w-lg mx-auto">
-              Seluruh tugas {title} milik Riffat Zaki Arrabani (Kelas 9D) tersimpan langsung di halaman ini.
+            <p className="text-base text-slate-100/75 leading-relaxed text-pretty mb-9 max-w-lg mx-auto">
+              Seluruh tugas {title} milik Riffat Zaki Arrabani (Kelas 9D) tersimpan otomatis di browser ini.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -790,7 +950,7 @@ export function SubjectTugasView({
       {/* Tambah Tugas Modal */}
       {isAddOpen && (
         <div
-          className="fixed inset-0 z-[600] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm pointer-events-auto"
+          className="fixed inset-0 z-[800] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm pointer-events-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-tugas-modal-title"
@@ -801,7 +961,7 @@ export function SubjectTugasView({
           <div className="w-full max-w-lg bg-[#0b1222] border border-white/15 rounded-3xl p-6 sm:p-8 shadow-[0_30px_80px_rgba(0,0,0,0.85)] max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4 mb-6">
               <div>
-                <p className="font-mono-tabular text-xs font-semibold uppercase tracking-[0.12em] text-emerald-300 mb-1">
+                <p className="type-label text-emerald-300 mb-1">
                   {title}
                 </p>
                 <h2
@@ -889,7 +1049,7 @@ export function SubjectTugasView({
                         <p className="text-sm font-semibold text-white truncate max-w-full px-2">
                           {draftFile.name}
                         </p>
-                        <p className="font-mono-tabular text-xs text-emerald-300 mt-1">
+                        <p className="type-meta font-medium text-emerald-300 mt-1">
                           {formatFileSize(draftFile.size)} · Klik untuk ganti file
                         </p>
                       </div>

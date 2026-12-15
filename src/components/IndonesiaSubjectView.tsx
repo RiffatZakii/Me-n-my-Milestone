@@ -194,7 +194,7 @@ export function IndonesiaSubjectView({
       {/* Spacer Strip */}
       <section className="py-16 md:py-20 text-center">
         <div className="max-w-[1240px] mx-auto px-6 md:px-8">
-          <p className="font-mono-tabular text-xs tracking-[0.18em] uppercase text-white/45 mb-8">
+          <p className="type-label-quiet text-white/50 mb-8">
             B. Indonesia · 4 File Tugas PDF
           </p>
         </div>
@@ -205,7 +205,7 @@ export function IndonesiaSubjectView({
         <div className="max-w-[1240px] mx-auto px-6 md:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-[0.75fr_1.25fr] gap-12 items-start">
             <div>
-              <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-3">
+              <p className="type-label text-emerald-300 mb-3">
                 B. Indonesia
               </p>
               <h2
@@ -237,18 +237,18 @@ export function IndonesiaSubjectView({
                         <div className="w-10 h-10 rounded-xl bg-emerald-500/12 border border-emerald-400/25 flex items-center justify-center text-emerald-300">
                           <Icon className="w-5 h-5" />
                         </div>
-                        <span className="font-mono-tabular text-xs text-white/45">
+                        <span className="type-label-quiet text-white/50">
                           0{index + 1} · PDF
                         </span>
                       </div>
 
-                      <p className="font-mono-tabular text-xs text-emerald-300/90 mb-2">
+                      <p className="type-meta text-emerald-300/90 mb-2">
                         {file.meta}
                       </p>
-                      <h3 className="text-lg font-bold text-white mb-2.5 leading-snug">
+                      <h3 className="text-lg font-bold text-white mb-2.5 leading-snug tracking-[-0.01em] text-pretty">
                         {file.title}
                       </h3>
-                      <p className="text-sm text-slate-100/70 leading-relaxed">
+                      <p className="text-sm text-slate-100/75 leading-relaxed text-pretty">
                         {file.summary}
                       </p>
                     </div>
@@ -276,7 +276,7 @@ export function IndonesiaSubjectView({
         <div className="max-w-[1240px] mx-auto px-6 md:px-8 w-full">
           <div className="grid grid-cols-1 lg:grid-cols-[0.85fr_1.15fr] gap-10 lg:gap-14 items-start">
             <div>
-              <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-3">
+              <p className="type-label text-emerald-300 mb-3">
                 Pratinjau Dokumen
               </p>
               <h2
@@ -285,10 +285,10 @@ export function IndonesiaSubjectView({
               >
                 {selectedFile.title}
               </h2>
-              <p className="font-mono-tabular text-xs text-emerald-300/85 mb-4">
+              <p className="type-meta text-emerald-300/90 mb-4">
                 {selectedFile.meta}
               </p>
-              <p className="text-base text-slate-100/70 max-w-xl leading-relaxed mb-7">
+              <p className="text-base text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-7">
                 {selectedFile.summary}
               </p>
 
@@ -309,7 +309,11 @@ export function IndonesiaSubjectView({
                       <span className="text-sm font-semibold truncate">
                         {idx + 1}. {file.title}
                       </span>
-                      <span className="font-mono-tabular text-xs text-emerald-300 shrink-0">
+                      <span
+                        className={`type-meta shrink-0 ${
+                          active ? 'text-emerald-300' : 'text-white/45'
+                        }`}
+                      >
                         {active ? 'Aktif' : 'Pilih'}
                       </span>
                     </button>
@@ -320,10 +324,10 @@ export function IndonesiaSubjectView({
 
             <div className="pointer-events-auto text-left w-full bg-[#0d1424]/85 border border-white/10 rounded-2xl p-4 sm:p-5">
               <div className="flex items-center justify-between gap-4 mb-3 px-1">
-                <span className="font-mono-tabular text-xs font-medium text-white/75 truncate">
+                <span className="type-meta font-medium text-white/80 truncate">
                   {selectedFile.downloadName}
                 </span>
-                <span className="font-mono-tabular text-xs font-semibold text-emerald-400 whitespace-nowrap shrink-0">
+                <span className="type-label text-emerald-400 whitespace-nowrap shrink-0">
                   PDF
                 </span>
               </div>
@@ -343,7 +347,7 @@ export function IndonesiaSubjectView({
       <section className="min-h-[75vh] flex items-center py-24">
         <div className="max-w-[1240px] mx-auto px-6 md:px-8 w-full flex justify-start">
           <div className="pointer-events-auto bg-[#0d1424]/85 border border-white/12 rounded-3xl p-10 md:p-14 max-w-[680px] w-full text-center shadow-[0_30px_70px_-15px_rgba(0,0,0,0.85)]">
-            <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-3">
+            <p className="type-label text-emerald-300 mb-3">
               B. Indonesia
             </p>
             <h2

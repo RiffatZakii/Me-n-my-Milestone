@@ -270,7 +270,7 @@ export default function App() {
         {/* Trusted Teams Strip */}
         <section className="py-16 md:py-20 text-center">
           <div className="max-w-[1240px] mx-auto px-6 md:px-8">
-            <p className="font-mono-tabular text-xs tracking-[0.18em] uppercase text-white/45 mb-8">
+            <p className="type-label-quiet text-white/50 mb-8">
             
             </p>
             <div className="flex items-center justify-center gap-8 md:gap-14 flex-wrap">
@@ -291,7 +291,7 @@ export default function App() {
           <div className="max-w-[1240px] mx-auto px-6 md:px-8">
             <div className="grid grid-cols-1 lg:grid-cols-[0.75fr_1.25fr] gap-12 items-start">
               <div>
-                <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-3">
+                <p className="type-label text-emerald-300 mb-3">
              Kelas
                 </p>
                 <h2
@@ -346,7 +346,7 @@ export default function App() {
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-5 px-1">
                   <div>
-                    <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-1">
+                    <p className="type-label text-emerald-300 mb-1">
                       Me N My Milestone
                     </p>
                     <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
@@ -371,7 +371,7 @@ export default function App() {
               {/* Social Media Logos Card */}
               <div className="pointer-events-auto text-left w-full bg-[#0d1424]/85 border border-white/10 rounded-2xl p-6 sm:p-8 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.8)]">
                 <div className="mb-6">
-                  <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-1">
+                  <p className="type-label text-emerald-300 mb-1">
                     Social Media
                   </p>
                   <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
@@ -402,7 +402,7 @@ export default function App() {
 
                 <div className="mt-6 pt-5 border-t border-white/[0.08] flex items-center justify-between gap-4 text-xs text-white/60">
                   <span>Riffat Zaki Arrabani</span>
-                  <span className="font-mono-tabular text-emerald-300">Kelas 9D</span>
+                  <span className="type-meta text-emerald-300">Kelas 9D</span>
                 </div>
               </div>
             </div>
@@ -413,7 +413,7 @@ export default function App() {
         <section id="cta" className="min-h-[85vh] flex items-center py-24">
           <div className="max-w-[1240px] mx-auto px-6 md:px-8 w-full flex justify-start">
             <div className="pointer-events-auto bg-[#0d1424]/85 border border-white/12 rounded-3xl p-10 md:p-14 max-w-[680px] w-full text-center shadow-[0_30px_70px_-15px_rgba(0,0,0,0.85)]">
-              <p className="font-mono-tabular text-xs font-semibold tracking-[0.12em] uppercase text-emerald-300 mb-3">
+              <p className="type-label text-emerald-300 mb-3">
                 Me N My Milestone
               </p>
               <h2
