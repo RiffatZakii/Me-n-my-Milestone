@@ -203,7 +203,7 @@ export function IndonesiaSubjectView({
       {/* Assignment Files Grid (replaces Biodata Grid) */}
       <section id="subject-assignments" className="min-h-screen py-24 md:py-32">
         <div className="max-w-[1240px] mx-auto px-6 md:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-[0.75fr_1.25fr] gap-12 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-12 items-start">
             <div>
               <p className="type-label text-emerald-300 mb-3">
                 B. Indonesia
@@ -245,10 +245,10 @@ export function IndonesiaSubjectView({
                       <p className="type-meta text-emerald-300/90 mb-2">
                         {file.meta}
                       </p>
-                      <h3 className="text-lg font-bold text-white mb-2.5 leading-snug tracking-[-0.01em] text-pretty">
+                      <h3 className="text-lg font-bold text-white mb-2.5 leading-snug tracking-[-0.01em] text-pretty break-words">
                         {file.title}
                       </h3>
-                      <p className="text-sm text-slate-100/75 leading-relaxed text-pretty">
+                      <p className="text-sm text-slate-100/75 leading-relaxed text-pretty break-words">
                         {file.summary}
                       </p>
                     </div>
@@ -274,13 +274,13 @@ export function IndonesiaSubjectView({
       {/* Embedded PDF Viewer Section (replaces Stats & Pipeline Chart) */}
       <section id="subject-viewer" className="min-h-screen py-24 md:py-32 flex items-center">
         <div className="max-w-[1240px] mx-auto px-6 md:px-8 w-full">
-          <div className="grid grid-cols-1 lg:grid-cols-[0.85fr_1.15fr] gap-10 lg:gap-14 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-10 lg:gap-14 items-start">
             <div>
               <p className="type-label text-emerald-300 mb-3">
                 Pratinjau Dokumen
               </p>
               <h2
-                className="text-2xl md:text-4xl font-extrabold leading-[1.15] tracking-tight mb-3 max-w-xl"
+                className="text-2xl md:text-4xl font-extrabold leading-[1.15] tracking-tight mb-3 max-w-xl break-words"
                 style={{ textWrap: 'balance' }}
               >
                 {selectedFile.title}
@@ -288,7 +288,7 @@ export function IndonesiaSubjectView({
               <p className="type-meta text-emerald-300/90 mb-4">
                 {selectedFile.meta}
               </p>
-              <p className="text-base text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-7">
+              <p className="text-base text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-7 break-words">
                 {selectedFile.summary}
               </p>
 
@@ -306,7 +306,7 @@ export function IndonesiaSubjectView({
                           : 'bg-[#0d1424]/80 border-white/10 text-white/70 hover:text-white hover:border-white/25'
                       }`}
                     >
-                      <span className="text-sm font-semibold truncate">
+                      <span className="min-w-0 text-sm font-semibold truncate">
                         {idx + 1}. {file.title}
                       </span>
                       <span
@@ -322,9 +322,9 @@ export function IndonesiaSubjectView({
               </div>
             </div>
 
-            <div className="pointer-events-auto text-left w-full bg-[#0d1424]/85 border border-white/10 rounded-2xl p-4 sm:p-5">
+            <div className="pointer-events-auto text-left w-full min-w-0 bg-[#0d1424]/85 border border-white/10 rounded-2xl p-4 sm:p-5">
               <div className="flex items-center justify-between gap-4 mb-3 px-1">
-                <span className="type-meta font-medium text-white/80 truncate">
+                <span className="type-meta min-w-0 font-medium text-white/80 truncate">
                   {selectedFile.downloadName}
                 </span>
                 <span className="type-label text-emerald-400 whitespace-nowrap shrink-0">

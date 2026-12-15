@@ -289,7 +289,7 @@ export default function App() {
         {/* Platform & Feature Grid */}
         <section id="features" className="min-h-screen py-24 md:py-32">
           <div className="max-w-[1240px] mx-auto px-6 md:px-8">
-            <div className="grid grid-cols-1 lg:grid-cols-[0.75fr_1.25fr] gap-12 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-12 items-start">
               <div>
                 <p className="type-label text-emerald-300 mb-3">
              Kelas
@@ -333,7 +333,7 @@ export default function App() {
         {/* Momentum & Funnel Section */}
         <section id="solutions" className="min-h-screen py-24 md:py-32 flex items-center">
           <div className="max-w-[1240px] mx-auto px-6 md:px-8 w-full">
-            <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-12 lg:gap-16 items-center">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] gap-12 lg:gap-16 items-center">
               <div className="pointer-events-auto bg-[#0d1424]/85 border border-white/10 rounded-2xl p-4 sm:p-5 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.8)]">
                 <div className="overflow-hidden rounded-xl border border-white/10 bg-slate-950">
                   <img

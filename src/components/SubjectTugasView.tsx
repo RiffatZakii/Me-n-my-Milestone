@@ -526,7 +526,7 @@ export function SubjectTugasView({
       {/* Assignment Files Grid */}
       <section id="subject-assignments" className="min-h-screen py-24 md:py-32">
         <div className="max-w-[1240px] mx-auto px-6 md:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-[0.75fr_1.25fr] gap-12 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-12 items-start">
             <div>
               <p className="type-label text-emerald-300 mb-3">
                 {title}
@@ -583,10 +583,10 @@ export function SubjectTugasView({
                         <p className="type-meta text-emerald-300/90 mb-2">
                           {file.meta}
                         </p>
-                        <h3 className="text-lg font-bold text-white mb-2.5 leading-snug tracking-[-0.01em] text-pretty">
+                        <h3 className="text-lg font-bold text-white mb-2.5 leading-snug tracking-[-0.01em] text-pretty break-words">
                           {file.title}
                         </h3>
-                        <p className="text-sm text-slate-100/75 leading-relaxed text-pretty">
+                        <p className="text-sm text-slate-100/75 leading-relaxed text-pretty break-words">
                           {file.summary}
                         </p>
                       </div>
@@ -645,7 +645,7 @@ export function SubjectTugasView({
       {/* Embedded Document Viewer Section */}
       <section id="subject-viewer" className="min-h-screen py-24 md:py-32 flex items-center">
         <div className="max-w-[1240px] mx-auto px-6 md:px-8 w-full">
-          <div className="grid grid-cols-1 lg:grid-cols-[0.85fr_1.15fr] gap-10 lg:gap-14 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-10 lg:gap-14 items-start">
             <div>
               <p className="type-label text-emerald-300 mb-3">
                 Pratinjau Dokumen
@@ -654,7 +654,7 @@ export function SubjectTugasView({
               {selectedFile ? (
                 <>
                   <h2
-                    className="text-2xl md:text-4xl font-extrabold leading-[1.15] tracking-tight mb-3 max-w-xl"
+                    className="text-2xl md:text-4xl font-extrabold leading-[1.15] tracking-tight mb-3 max-w-xl break-words"
                     style={{ textWrap: 'balance' }}
                   >
                     {selectedFile.title}
@@ -662,7 +662,7 @@ export function SubjectTugasView({
                   <p className="type-meta text-emerald-300/90 mb-4">
                     {selectedFile.meta}
                   </p>
-                  <p className="text-base text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-7">
+                  <p className="text-base text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-7 break-words">
                     {selectedFile.summary}
                   </p>
                 </>
@@ -694,7 +694,7 @@ export function SubjectTugasView({
                           : 'bg-[#0d1424]/80 border-white/10 text-white/70 hover:text-white hover:border-white/25'
                       }`}
                     >
-                      <span className="text-sm font-semibold truncate">
+                      <span className="min-w-0 text-sm font-semibold truncate">
                         {idx + 1}. {file.title}
                       </span>
                       <span
@@ -720,7 +720,7 @@ export function SubjectTugasView({
             </div>
 
             <div
-              className={`pointer-events-auto text-left w-full ${
+              className={`pointer-events-auto text-left w-full min-w-0 ${
                 isFullscreen
                   ? 'fixed inset-0 z-[700] flex h-[100dvh] flex-col overflow-hidden bg-[radial-gradient(circle_at_50%_0%,#0a1a33_0%,#03050c_60%)] p-3 sm:p-5 lg:p-6'
                   : 'rounded-2xl border border-white/10 bg-[#0d1424]/85 p-4 sm:p-5'
@@ -874,7 +874,7 @@ export function SubjectTugasView({
                   <h3 className="text-2xl font-bold text-white mb-4 tracking-[-0.01em] text-balance">
                     {selectedFile.title}
                   </h3>
-                  <p className="text-base text-slate-100/80 leading-[1.75] whitespace-pre-wrap text-pretty">
+                  <p className="text-base text-slate-100/80 leading-[1.75] whitespace-pre-wrap text-pretty break-words">
                     {selectedFile.summary}
                   </p>
                 </div>
