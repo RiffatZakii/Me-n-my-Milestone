@@ -23,6 +23,7 @@ interface SolarSystemViewProps {
   paused: boolean;
   onBack: () => void;
   onInteractBody: (bodyId: CelestialBodyId) => void;
+  className?: string;
 }
 
 type PlanetTexType = 'sun' | 'gas_jupiter' | 'gas_saturn' | 'ice_giant' | 'rocky';
@@ -94,6 +95,8 @@ const PLANET_SPECS: PlanetSpec[] = [
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _move = new THREE.Vector3();
+const _zoomFocusPos = new THREE.Vector3();
+const _zoomDir = new THREE.Vector3();
 
 function detectSoftwareGl(): boolean {
   const probeCanvas = document.createElement('canvas');
@@ -198,7 +201,12 @@ function createRingTexture(maxAnisotropy: number) {
   return texture;
 }
 
-export function SolarSystemView({ paused, onBack, onInteractBody }: SolarSystemViewProps) {
+export function SolarSystemView({
+  paused,
+  onBack,
+  onInteractBody,
+  className = '',
+}: SolarSystemViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const pausedRef = useRef(paused);
   const onInteractRef = useRef(onInteractBody);
@@ -282,6 +290,7 @@ export function SolarSystemView({ paused, onBack, onInteractBody }: SolarSystemV
     const sunMat = new THREE.MeshBasicMaterial({ map: sunTex });
     const sunMesh = new THREE.Mesh(sunGeo, sunMat);
     sunMesh.userData.bodyId = 'sun' as CelestialBodyId;
+    sunMesh.userData.radius = sunRadius;
     sunMesh.layers.enable(1);
     scene.add(sunMesh);
     clickableObjects.push(sunMesh);
@@ -370,6 +379,7 @@ export function SolarSystemView({ paused, onBack, onInteractBody }: SolarSystemV
       });
       const planetMesh = new THREE.Mesh(planetGeo, planetMat);
       planetMesh.userData.bodyId = p.id;
+      planetMesh.userData.radius = p.radius;
       planetMesh.layers.enable(1);
 
       const initialAngle = Math.random() * Math.PI * 2;
@@ -392,6 +402,7 @@ export function SolarSystemView({ paused, onBack, onInteractBody }: SolarSystemV
       });
       const hitMesh = new THREE.Mesh(hitGeo, hitMat);
       hitMesh.userData.bodyId = p.id;
+      hitMesh.userData.radius = p.radius;
       hitMesh.layers.enable(1);
       planetMesh.add(hitMesh);
       clickableObjects.push(hitMesh);
@@ -443,6 +454,60 @@ export function SolarSystemView({ paused, onBack, onInteractBody }: SolarSystemV
     const canvasEl = renderer.domElement;
     canvasEl.style.touchAction = 'none';
 
+    // Camera fly-in when a celestial body is clicked. The Solar System view
+    // unmounts right after the camera reaches the planet, handing over to the
+    // planet page with a matching fade-in.
+    let zoomState: {
+      bodyId: CelestialBodyId;
+      startTime: number;
+      duration: number;
+      fromCam: THREE.Vector3;
+      fromTarget: THREE.Vector3;
+      toCam: THREE.Vector3;
+      toTarget: THREE.Vector3;
+    } | null = null;
+    let zoomCommitted = false;
+    const ZOOM_DURATION_MS = 780;
+
+    const startPlanetZoom = (bodyId: CelestialBodyId, object: THREE.Object3D) => {
+      if (zoomState || zoomCommitted) return;
+
+      object.getWorldPosition(_zoomFocusPos);
+      const radius =
+        typeof object.userData.radius === 'number' ? (object.userData.radius as number) : 4;
+      const fromCam = camera.position.clone();
+      const fromTarget = controls.target.clone();
+      _zoomDir.copy(fromCam).sub(_zoomFocusPos);
+      if (_zoomDir.lengthSq() < 1e-4) _zoomDir.set(0, 0.35, 1);
+      _zoomDir.normalize();
+
+      const halfFov = THREE.MathUtils.degToRad(camera.fov) / 2;
+      // Distance at which the body almost fills the viewport height.
+      const fillDistance = (radius / Math.sin(halfFov)) * 0.92;
+      const fromDistance = fromCam.distanceTo(_zoomFocusPos);
+      const endDistance = Math.min(
+        fillDistance,
+        Math.max(
+          radius * 1.12,
+          Math.min(fromDistance * 0.92, Math.max(radius * 1.35, fromDistance * 0.18)),
+        ),
+      );
+      const toCam = _zoomFocusPos.clone().addScaledVector(_zoomDir, endDistance);
+
+      zoomState = {
+        bodyId,
+        startTime: performance.now(),
+        duration: ZOOM_DURATION_MS,
+        fromCam,
+        fromTarget,
+        toCam,
+        toTarget: _zoomFocusPos.clone(),
+      };
+      controls.enabled = false;
+      activeKeys.clear();
+      canvasEl.style.cursor = 'default';
+    };
+
     const handlePointerDown = (e: PointerEvent) => {
       isDraggingCamera = false;
       downX = e.clientX;
@@ -450,6 +515,8 @@ export function SolarSystemView({ paused, onBack, onInteractBody }: SolarSystemV
     };
 
     const handlePointerMove = (e: PointerEvent) => {
+      if (zoomState || zoomCommitted) return;
+
       const dx = Math.abs(e.clientX - downX);
       const dy = Math.abs(e.clientY - downY);
       if (dx > 5 || dy > 5) {
@@ -470,7 +537,7 @@ export function SolarSystemView({ paused, onBack, onInteractBody }: SolarSystemV
     };
 
     const handlePointerUp = (e: PointerEvent) => {
-      if (isDraggingCamera || e.button !== 0) return;
+      if (zoomState || zoomCommitted || isDraggingCamera || e.button !== 0) return;
       const rect = canvasEl.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -478,10 +545,10 @@ export function SolarSystemView({ paused, onBack, onInteractBody }: SolarSystemV
       raycaster.setFromCamera(pointer, camera);
       const intersects = raycaster.intersectObjects(clickableObjects, false);
       if (intersects.length > 0) {
-        const bodyId = intersects[0].object.userData.bodyId as CelestialBodyId | undefined;
+        const hitObject = intersects[0].object;
+        const bodyId = hitObject.userData.bodyId as CelestialBodyId | undefined;
         if (bodyId) {
-          canvasEl.style.cursor = '';
-          onInteractRef.current(bodyId);
+          startPlanetZoom(bodyId, hitObject);
         }
       }
     };
@@ -535,7 +602,28 @@ export function SolarSystemView({ paused, onBack, onInteractBody }: SolarSystemV
 
       const delta = Math.min(clock.getDelta(), 0.1);
 
-      if (!pausedRef.current) {
+      if (zoomState) {
+        const z = zoomState;
+        const progress = Math.min(1, (performance.now() - z.startTime) / z.duration);
+        const eased =
+          progress < 0.5
+            ? 4 * progress * progress * progress
+            : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+
+        camera.position.lerpVectors(z.fromCam, z.toCam, eased);
+        controls.target.lerpVectors(z.fromTarget, z.toTarget, eased);
+        camera.lookAt(controls.target);
+        renderer.render(scene, camera);
+
+        if (progress >= 1) {
+          const { bodyId } = z;
+          zoomState = null;
+          zoomCommitted = true;
+          onInteractRef.current(bodyId);
+        }
+      } else if (zoomCommitted) {
+        renderer.render(scene, camera);
+      } else if (!pausedRef.current) {
         // Free-flight WASD / Arrow movement
         if (activeKeys.size > 0) {
           const flySpeed = Math.max(40, camera.position.distanceTo(controls.target) * 0.65) * delta;
@@ -604,7 +692,9 @@ export function SolarSystemView({ paused, onBack, onInteractBody }: SolarSystemV
 
   return (
     <div
-      className={`fixed inset-0 z-[500] bg-[#010206] touch-none ${paused ? 'pointer-events-none' : 'pointer-events-auto'}`}
+      className={`fixed inset-0 z-[500] bg-[#010206] touch-none ${
+        paused ? 'pointer-events-none' : 'pointer-events-auto'
+      } ${className}`}
       role="region"
       aria-label="Solar System"
     >

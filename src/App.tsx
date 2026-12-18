@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
@@ -38,6 +38,18 @@ type RouteState =
   | { view: 'landing' }
   | { view: 'solar' }
   | { view: 'blank'; bodyId: CelestialBodyId };
+
+type FxState =
+  | 'idle'
+  | 'zoom-out-landing'
+  | 'zoom-out-planet'
+  | 'enter-solar'
+  | 'enter-planet';
+
+// Keep these durations in sync with the transition CSS in src/index.css.
+const FX_ZOOM_OUT_MS = 680;
+const FX_ENTER_SOLAR_MS = 600;
+const FX_ENTER_PLANET_MS = 620;
 
 function getRouteFromHash(): RouteState {
   const hash = window.location.hash;
@@ -114,68 +126,160 @@ const SOCIAL_LOGOS = [
 
 export default function App() {
   const [route, setRoute] = useState<RouteState>(getRouteFromHash);
+  const [fx, setFx] = useState<FxState>('idle');
+  const fxRef = useRef<FxState>('idle');
+  const fxTimerRef = useRef<number | null>(null);
 
+  const applyFx = useCallback((next: FxState) => {
+    fxRef.current = next;
+    setFx(next);
+  }, []);
+
+  const clearFxTimer = useCallback(() => {
+    if (fxTimerRef.current !== null) {
+      window.clearTimeout(fxTimerRef.current);
+      fxTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (fxTimerRef.current !== null) {
+        window.clearTimeout(fxTimerRef.current);
+        fxTimerRef.current = null;
+      }
+    },
+    [],
+  );
+
+  // Landing -> Solar System: zoom out from the Earth backdrop first, then
+  // bring the Solar System into view.
   const openSolarSystem = useCallback(() => {
-    setRoute({ view: 'solar' });
-    if (window.location.hash !== '#solar') {
-      window.history.pushState({ view: 'solar' }, '', '#solar');
-    }
-  }, []);
+    if (fxRef.current !== 'idle') return;
+    clearFxTimer();
+    applyFx('zoom-out-landing');
+    fxTimerRef.current = window.setTimeout(() => {
+      setRoute({ view: 'solar' });
+      if (window.location.hash !== '#solar') {
+        window.history.pushState({ view: 'solar' }, '', '#solar');
+      }
+      applyFx('enter-solar');
+      fxTimerRef.current = window.setTimeout(() => {
+        applyFx('idle');
+        fxTimerRef.current = null;
+      }, FX_ENTER_SOLAR_MS);
+    }, FX_ZOOM_OUT_MS);
+  }, [applyFx, clearFxTimer]);
 
-  const openBlankPageForBody = useCallback((bodyId: CelestialBodyId) => {
-    setRoute({ view: 'blank', bodyId });
-    const targetHash = `#blank/${bodyId}`;
-    if (window.location.hash !== targetHash) {
-      window.history.pushState({ view: 'blank', bodyId }, '', targetHash);
-    }
-  }, []);
+  // Called by SolarSystemView after its camera has flown into the clicked planet.
+  const openBlankPageForBody = useCallback(
+    (bodyId: CelestialBodyId) => {
+      clearFxTimer();
+      setRoute({ view: 'blank', bodyId });
+      const targetHash = `#blank/${bodyId}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState({ view: 'blank', bodyId }, '', targetHash);
+      }
+      applyFx('enter-planet');
+      fxTimerRef.current = window.setTimeout(() => {
+        applyFx('idle');
+        fxTimerRef.current = null;
+      }, FX_ENTER_PLANET_MS);
+    },
+    [applyFx, clearFxTimer],
+  );
 
   const backToLanding = useCallback(() => {
+    clearFxTimer();
+    applyFx('idle');
     setRoute({ view: 'landing' });
     if (window.location.hash) {
       window.history.pushState(null, '', window.location.pathname + window.location.search);
     }
-  }, []);
+  }, [applyFx, clearFxTimer]);
 
+  // Planet -> Solar System: zoom out from the planet backdrop and fade the
+  // page away before revealing the Solar System.
   const backFromBlank = useCallback(() => {
-    setRoute({ view: 'solar' });
-    if (window.location.hash !== '#solar') {
-      window.history.pushState({ view: 'solar' }, '', '#solar');
-    }
-  }, []);
+    if (fxRef.current !== 'idle') return;
+    clearFxTimer();
+    applyFx('zoom-out-planet');
+    fxTimerRef.current = window.setTimeout(() => {
+      setRoute({ view: 'solar' });
+      if (window.location.hash !== '#solar') {
+        window.history.pushState({ view: 'solar' }, '', '#solar');
+      }
+      applyFx('enter-solar');
+      fxTimerRef.current = window.setTimeout(() => {
+        applyFx('idle');
+        fxTimerRef.current = null;
+      }, FX_ENTER_SOLAR_MS);
+    }, FX_ZOOM_OUT_MS);
+  }, [applyFx, clearFxTimer]);
 
   useEffect(() => {
     const handlePopState = () => {
+      clearFxTimer();
+      applyFx('idle');
       setRoute(getRouteFromHash());
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [applyFx, clearFxTimer]);
+
+  const earthStageClass =
+    fx === 'zoom-out-landing' || fx === 'zoom-out-planet'
+      ? 'earth-stage earth-stage--zoom-out'
+      : route.view === 'solar'
+        ? 'earth-stage earth-stage--hidden'
+        : fx === 'enter-planet'
+          ? 'earth-stage earth-stage--enter'
+          : 'earth-stage';
 
   return (
-    <div className="relative min-h-screen text-slate-50 selection:bg-emerald-400/30 selection:text-emerald-100">
-      <EarthCanvas
-        paused={route.view === 'solar'}
-        bodyId={route.view === 'blank' ? route.bodyId : 'earth'}
-      />
+    <div
+      className="relative min-h-screen text-slate-50 selection:bg-emerald-400/30 selection:text-emerald-100"
+      data-view-transition={fx}
+    >
+      <div className={earthStageClass}>
+        <EarthCanvas
+          paused={route.view === 'solar'}
+          bodyId={route.view === 'blank' ? route.bodyId : 'earth'}
+        />
+      </div>
 
       {route.view === 'solar' && (
         <SolarSystemView
           paused={false}
           onBack={backToLanding}
           onInteractBody={openBlankPageForBody}
+          className={fx === 'enter-solar' ? 'solar-stage--enter' : undefined}
         />
       )}
 
       {route.view === 'blank' ? (
-        <BlankPage
-          key={route.bodyId}
-          bodyId={route.bodyId}
-          onBackToSolar={backFromBlank}
-          onBackToLanding={backToLanding}
-        />
+        <div
+          className={`page-stage ${
+            fx === 'zoom-out-planet'
+              ? 'page-stage--fade-out'
+              : fx === 'enter-planet'
+                ? 'page-stage--enter'
+                : ''
+          }`}
+        >
+          <BlankPage
+            key={route.bodyId}
+            bodyId={route.bodyId}
+            onBackToSolar={backFromBlank}
+            onBackToLanding={backToLanding}
+          />
+        </div>
       ) : (
-        <div className="relative z-10 w-full pointer-events-none">
+        <div
+          className={`page-stage relative z-10 w-full pointer-events-none ${
+            fx === 'zoom-out-landing' ? 'page-stage--fade-out' : ''
+          }`}
+        >
         {/* Top Bar (3-zone contract) */}
         <header className="fixed top-0 left-0 w-full z-50 bg-[#03050c]/85 border-b border-white/[0.06] pointer-events-auto">
           <div className="max-w-[1240px] mx-auto px-6 md:px-8 h-[72px] flex items-center justify-between gap-8">
@@ -463,6 +567,14 @@ export default function App() {
           </div>
         </footer>
       </div>
+      )}
+
+      {fx !== 'idle' && (
+        <div
+          className="fixed inset-0 z-[900]"
+          aria-hidden="true"
+          data-transition-overlay={fx}
+        />
       )}
     </div>
   );

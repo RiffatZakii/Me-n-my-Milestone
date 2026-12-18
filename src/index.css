@@ -69,3 +69,105 @@
     font-feature-settings: 'tnum' 1;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Route transitions
+ * Landing / planet page -> Solar System: the planet backdrop zooms out and
+ * fades while the page UI fades away, then the Solar System settles in.
+ * Solar System -> planet: the 3D camera flies into the clicked planet before
+ * the planet page fades in.
+ * ------------------------------------------------------------------------- */
+.earth-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  transform-origin: 50% 46%;
+  will-change: transform, opacity, filter;
+  transition:
+    transform 680ms cubic-bezier(0.32, 0, 0.2, 1),
+    opacity 560ms ease,
+    filter 560ms ease;
+}
+
+.earth-stage--zoom-out {
+  transform: scale(0.26);
+  opacity: 0;
+  filter: blur(3px);
+}
+
+.earth-stage--hidden {
+  transform: scale(0.26);
+  opacity: 0;
+  filter: blur(3px);
+  transition: none;
+}
+
+.earth-stage--enter {
+  animation: earth-stage-enter 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes earth-stage-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+.page-stage {
+  transition: opacity 360ms ease;
+}
+
+.page-stage--fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.page-stage--enter {
+  animation: page-stage-enter 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes page-stage-enter {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.solar-stage--enter {
+  animation: solar-stage-enter 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: 50% 50%;
+}
+
+@keyframes solar-stage-enter {
+  0% {
+    opacity: 0;
+    transform: scale(1.09);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .earth-stage,
+  .page-stage {
+    transition-duration: 1ms;
+  }
+
+  .earth-stage--enter,
+  .page-stage--enter,
+  .solar-stage--enter {
+    animation-duration: 1ms;
+  }
+}
