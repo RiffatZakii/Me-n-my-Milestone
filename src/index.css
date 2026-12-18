@@ -72,10 +72,12 @@
 
 /* ---------------------------------------------------------------------------
  * Route transitions
- * Landing / planet page -> Solar System: the planet backdrop zooms out and
- * fades while the page UI fades away, then the Solar System settles in.
- * Solar System -> planet: the 3D camera flies into the clicked planet before
- * the planet page fades in.
+ * Landing / planet page -> Solar System: the page lifts away and the planet
+ * backdrop pulls back with a soft roll while the Solar System arrives on top,
+ * so both phases overlap instead of waiting in sequence.
+ * Solar System -> planet: the 3D camera swoops into the planet, then the
+ * planet page settles in with the backdrop easing down from close-up and the
+ * sections rising in a gentle stagger.
  * ------------------------------------------------------------------------- */
 .earth-stage {
   position: fixed;
@@ -83,53 +85,139 @@
   z-index: 0;
   transform-origin: 50% 46%;
   will-change: transform, opacity, filter;
-  transition:
-    transform 680ms cubic-bezier(0.32, 0, 0.2, 1),
-    opacity 560ms ease,
-    filter 560ms ease;
 }
 
+/* Pull back: keep the backdrop bright while it shrinks and rolls back, then
+   hold that receded pose for the handoff into the Solar System. */
 .earth-stage--zoom-out {
-  transform: scale(0.26);
-  opacity: 0;
-  filter: blur(3px);
+  animation: earth-pull-back 460ms cubic-bezier(0.32, 0, 0.2, 1) both;
+  pointer-events: none;
+}
+
+@keyframes earth-pull-back {
+  0% {
+    transform: scale(1) rotate(0deg);
+    filter: blur(0);
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.86;
+  }
+  100% {
+    transform: scale(0.28) rotate(-2.05deg);
+    filter: blur(4.4px);
+    opacity: 0.82;
+  }
+}
+
+/* Handoff: the moment the Solar System mounts, the receded backdrop picks up
+   from the exact same pose and melts away underneath the arriving scene.
+   Because both animations start together on the first frame after the route
+   swap, the crossfade stays visible even if mounting the 3D scene takes a
+   few frames (no black gap, no stiff cut). */
+.earth-stage--behind-solar {
+  animation: earth-melt 640ms cubic-bezier(0.37, 0, 0.3, 1) both;
+  pointer-events: none;
+}
+
+@keyframes earth-melt {
+  0% {
+    opacity: 0.82;
+    transform: scale(0.28) rotate(-2.05deg);
+    filter: blur(4.4px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.12) rotate(-2.6deg);
+    filter: blur(7px);
+  }
 }
 
 .earth-stage--hidden {
-  transform: scale(0.26);
   opacity: 0;
-  filter: blur(3px);
+  transform: scale(0.12) rotate(-2.6deg);
+  filter: blur(7px);
+  visibility: hidden;
+  pointer-events: none;
+  animation: none;
   transition: none;
 }
 
+/* Arrive: the backdrop starts closer (matching the camera fly-in) and eases
+   back with a soft focus pull. */
 .earth-stage--enter {
-  animation: earth-stage-enter 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: earth-arrive 720ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: 50% 48%;
 }
 
-@keyframes earth-stage-enter {
+@keyframes earth-arrive {
   0% {
     opacity: 0;
-    transform: scale(0.94);
+    transform: scale(1.16) rotate(0.6deg);
     filter: blur(4px);
   }
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: scale(1) rotate(0deg);
     filter: blur(0);
   }
 }
 
-.page-stage {
-  transition: opacity 360ms ease;
-}
-
-.page-stage--fade-out {
-  opacity: 0;
+/* Leaving page: wrapper fades, while its content lifts slightly in place.
+   Only transforms/opacity are used on section children so fixed headers stay
+   anchored to the viewport. */
+.page-stage--leave {
+  animation: page-stage-leave 420ms cubic-bezier(0.4, 0, 1, 1) both;
   pointer-events: none;
 }
 
+@keyframes page-stage-leave {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.page-stage--leave > header,
+.page-stage--leave [data-blank-page] > header {
+  animation: page-header-leave 340ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes page-header-leave {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+.page-stage--leave > section,
+.page-stage--leave > footer,
+.page-stage--leave [data-blank-page] > section,
+.page-stage--leave [data-blank-page] > footer {
+  animation: page-content-leave 420ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes page-content-leave {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0.8;
+    transform: translate3d(0, -16px, 0) scale(0.985);
+  }
+}
+
+/* Entering a planet page: a quick veil fade plus a soft stagger so the page
+   feels like it lands with the camera rather than snapping in. */
 .page-stage--enter {
-  animation: page-stage-enter 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: page-stage-enter 300ms ease-out both;
 }
 
 @keyframes page-stage-enter {
@@ -141,16 +229,77 @@
   }
 }
 
-.solar-stage--enter {
-  animation: solar-stage-enter 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  transform-origin: 50% 50%;
+.page-stage--enter [data-blank-page] > header {
+  animation: page-header-enter 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes solar-stage-enter {
+@keyframes page-header-enter {
   0% {
     opacity: 0;
-    transform: scale(1.09);
-    filter: blur(4px);
+    transform: translate3d(0, -14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.page-stage--enter [data-blank-page] > section,
+.page-stage--enter [data-blank-page] > footer {
+  animation: page-section-enter 580ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.page-stage--enter [data-blank-page] > section:nth-child(3) {
+  animation-delay: 40ms;
+}
+
+.page-stage--enter [data-blank-page] > section:nth-child(4) {
+  animation-delay: 80ms;
+}
+
+.page-stage--enter [data-blank-page] > section:nth-child(5) {
+  animation-delay: 120ms;
+}
+
+.page-stage--enter [data-blank-page] > section:nth-child(6) {
+  animation-delay: 160ms;
+}
+
+.page-stage--enter [data-blank-page] > footer {
+  animation-delay: 160ms;
+}
+
+@keyframes page-section-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Hidden while the 3D scene builds so the arrival animation always starts
+   from its first frame once the scene is actually ready to paint. */
+.solar-stage--pending {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Solar System arrival: fades in early (crossfading with the retreating
+   backdrop) while easing down from slightly larger with a focus pull. */
+.solar-stage--enter {
+  animation: solar-arrive 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity, filter;
+}
+
+@keyframes solar-arrive {
+  0% {
+    opacity: 0;
+    transform: scale(1.16);
+    filter: blur(5px);
   }
   100% {
     opacity: 1;
@@ -160,14 +309,22 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .earth-stage,
-  .page-stage {
-    transition-duration: 1ms;
-  }
-
+  .earth-stage--zoom-out,
+  .earth-stage--behind-solar,
   .earth-stage--enter,
+  .page-stage--leave,
   .page-stage--enter,
+  .page-stage--leave > header,
+  .page-stage--leave > section,
+  .page-stage--leave > footer,
+  .page-stage--leave [data-blank-page] > header,
+  .page-stage--leave [data-blank-page] > section,
+  .page-stage--leave [data-blank-page] > footer,
+  .page-stage--enter [data-blank-page] > header,
+  .page-stage--enter [data-blank-page] > section,
+  .page-stage--enter [data-blank-page] > footer,
   .solar-stage--enter {
-    animation-duration: 1ms;
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
   }
 }

@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import type { CelestialBodyId } from './SolarSystemView';
-import { IndonesiaSubjectView } from './IndonesiaSubjectView';
 import { SubjectTugasView } from './SubjectTugasView';
 
 interface BlankPageProps {
@@ -33,27 +32,10 @@ export function BlankPage({ bodyId, onBackToSolar, onBackToLanding }: BlankPageP
     window.scrollTo(0, 0);
     const prevTitle = document.title;
     document.title = `${title} — Me and My Milestone | Riffat Zaki Arrabani`;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (bodyId === 'venus' && e.key === 'Escape') {
-        onBackToSolar();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.title = prevTitle;
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [bodyId, title, onBackToSolar]);
-
-  if (bodyId === 'venus') {
-    return (
-      <IndonesiaSubjectView
-        onBackToSolar={onBackToSolar}
-        onBackToLanding={onBackToLanding}
-      />
-    );
-  }
+  }, [title]);
 
   return (
     <SubjectTugasView

@@ -23,6 +23,10 @@ interface SolarSystemViewProps {
   paused: boolean;
   onBack: () => void;
   onInteractBody: (bodyId: CelestialBodyId) => void;
+  /** Fired once the 3D scene (canvas, bodies, shaders) is ready to paint. */
+  onSceneReady?: () => void;
+  /** Fired when the `solar-arrive` entrance animation has finished. */
+  onEnterSettled?: () => void;
   className?: string;
 }
 
@@ -97,6 +101,8 @@ const _right = new THREE.Vector3();
 const _move = new THREE.Vector3();
 const _zoomFocusPos = new THREE.Vector3();
 const _zoomDir = new THREE.Vector3();
+const _zoomPath = new THREE.Vector3();
+const _zoomArc = new THREE.Vector3();
 
 function detectSoftwareGl(): boolean {
   const probeCanvas = document.createElement('canvas');
@@ -205,13 +211,17 @@ export function SolarSystemView({
   paused,
   onBack,
   onInteractBody,
+  onSceneReady,
+  onEnterSettled,
   className = '',
 }: SolarSystemViewProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const pausedRef = useRef(paused);
   const onInteractRef = useRef(onInteractBody);
+  const onSceneReadyRef = useRef(onSceneReady);
   pausedRef.current = paused;
   onInteractRef.current = onInteractBody;
+  onSceneReadyRef.current = onSceneReady;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -225,7 +235,10 @@ export function SolarSystemView({
 
   useEffect(() => {
     const container = mountRef.current;
-    if (!container) return;
+    if (!container) {
+      onSceneReadyRef.current?.();
+      return;
+    }
 
     const isSoftwareGl = detectSoftwareGl();
 
@@ -247,6 +260,7 @@ export function SolarSystemView({
         powerPreference: 'high-performance',
       });
     } catch {
+      onSceneReadyRef.current?.();
       return;
     }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -456,7 +470,7 @@ export function SolarSystemView({
 
     // Camera fly-in when a celestial body is clicked. The Solar System view
     // unmounts right after the camera reaches the planet, handing over to the
-    // planet page with a matching fade-in.
+    // planet page with a matching settle animation.
     let zoomState: {
       bodyId: CelestialBodyId;
       startTime: number;
@@ -465,9 +479,12 @@ export function SolarSystemView({
       fromTarget: THREE.Vector3;
       toCam: THREE.Vector3;
       toTarget: THREE.Vector3;
+      fromFov: number;
+      toFov: number;
+      arc: THREE.Vector3;
     } | null = null;
     let zoomCommitted = false;
-    const ZOOM_DURATION_MS = 780;
+    const ZOOM_DURATION_MS = 820;
 
     const startPlanetZoom = (bodyId: CelestialBodyId, object: THREE.Object3D) => {
       if (zoomState || zoomCommitted) return;
@@ -481,7 +498,11 @@ export function SolarSystemView({
       if (_zoomDir.lengthSq() < 1e-4) _zoomDir.set(0, 0.35, 1);
       _zoomDir.normalize();
 
-      const halfFov = THREE.MathUtils.degToRad(camera.fov) / 2;
+      // Narrow the lens slightly during the dive for a soft dolly-zoom feel,
+      // then frame the planet against the final field of view.
+      const fromFov = camera.fov;
+      const toFov = Math.max(34, fromFov - 8);
+      const halfFov = THREE.MathUtils.degToRad(toFov) / 2;
       // Distance at which the body almost fills the viewport height.
       const fillDistance = (radius / Math.sin(halfFov)) * 0.92;
       const fromDistance = fromCam.distanceTo(_zoomFocusPos);
@@ -494,6 +515,14 @@ export function SolarSystemView({
       );
       const toCam = _zoomFocusPos.clone().addScaledVector(_zoomDir, endDistance);
 
+      // Lateral swoop: slide perpendicular to the travel path mid-flight so
+      // the camera arcs into the planet instead of sliding in a straight line.
+      _zoomPath.copy(toCam).sub(fromCam);
+      _zoomArc.crossVectors(_zoomPath, camera.up);
+      if (_zoomArc.lengthSq() < 1e-4) _zoomArc.set(1, 0, 0);
+      else _zoomArc.normalize();
+      _zoomArc.multiplyScalar(Math.min(_zoomPath.length() * 0.055, 18));
+
       zoomState = {
         bodyId,
         startTime: performance.now(),
@@ -502,6 +531,9 @@ export function SolarSystemView({
         fromTarget,
         toCam,
         toTarget: _zoomFocusPos.clone(),
+        fromFov,
+        toFov,
+        arc: _zoomArc.clone(),
       };
       controls.enabled = false;
       activeKeys.clear();
@@ -605,17 +637,28 @@ export function SolarSystemView({
       if (zoomState) {
         const z = zoomState;
         const progress = Math.min(1, (performance.now() - z.startTime) / z.duration);
+        // easeInOutQuart: unhurried departure and a long, graceful settle.
         const eased =
           progress < 0.5
-            ? 4 * progress * progress * progress
-            : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+            ? 8 * progress * progress * progress * progress
+            : 1 - Math.pow(-2 * progress + 2, 4) / 2;
 
         camera.position.lerpVectors(z.fromCam, z.toCam, eased);
+        camera.position.addScaledVector(z.arc, Math.sin(Math.PI * eased));
         controls.target.lerpVectors(z.fromTarget, z.toTarget, eased);
+        camera.fov = z.fromFov + (z.toFov - z.fromFov) * eased;
+        camera.updateProjectionMatrix();
         camera.lookAt(controls.target);
         renderer.render(scene, camera);
 
         if (progress >= 1) {
+          // Land on the exact framing before handing over to the planet page.
+          camera.position.copy(z.toCam);
+          controls.target.copy(z.toTarget);
+          camera.fov = z.toFov;
+          camera.updateProjectionMatrix();
+          camera.lookAt(controls.target);
+          renderer.render(scene, camera);
           const { bodyId } = z;
           zoomState = null;
           zoomCommitted = true;
@@ -669,6 +712,10 @@ export function SolarSystemView({
 
     tick();
 
+    // Only signal readiness once the whole scene exists, so the entrance
+    // animation begins on a frame the user can actually see.
+    onSceneReadyRef.current?.();
+
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
@@ -697,6 +744,11 @@ export function SolarSystemView({
       } ${className}`}
       role="region"
       aria-label="Solar System"
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget && e.animationName === 'solar-arrive') {
+          onEnterSettled?.();
+        }
+      }}
     >
       <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
 

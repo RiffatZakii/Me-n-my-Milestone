@@ -47,9 +47,13 @@ type FxState =
   | 'enter-planet';
 
 // Keep these durations in sync with the transition CSS in src/index.css.
-const FX_ZOOM_OUT_MS = 680;
-const FX_ENTER_SOLAR_MS = 600;
-const FX_ENTER_PLANET_MS = 620;
+// Leaving and arriving overlap: the route swaps to Solar System while the
+// planet backdrop is still pulling back underneath the arriving solar scene.
+const FX_LEAVE_SWAP_MS = 430;
+const FX_ENTER_SOLAR_MS = 700;
+const FX_ENTER_PLANET_MS = 760;
+// Keep the fallback well past the 700ms `solar-arrive` animation.
+const FX_ENTER_SOLAR_FALLBACK_MS = FX_ENTER_SOLAR_MS + 1900;
 
 function getRouteFromHash(): RouteState {
   const hash = window.location.hash;
@@ -127,6 +131,7 @@ const SOCIAL_LOGOS = [
 export default function App() {
   const [route, setRoute] = useState<RouteState>(getRouteFromHash);
   const [fx, setFx] = useState<FxState>('idle');
+  const [solarReady, setSolarReady] = useState(false);
   const fxRef = useRef<FxState>('idle');
   const fxTimerRef = useRef<number | null>(null);
 
@@ -152,6 +157,24 @@ export default function App() {
     [],
   );
 
+  // Called by SolarSystemView when its `solar-arrive` animation finishes.
+  // Ending the phase on the real animation (instead of a parallel timer)
+  // keeps the arrival from being cut short when mounting the 3D scene takes a
+  // few frames; the fallback timer covers skipped animation events.
+  const handleSolarEnterSettled = useCallback(() => {
+    if (fxRef.current !== 'enter-solar') return;
+    clearFxTimer();
+    applyFx('idle');
+  }, [applyFx, clearFxTimer]);
+
+  // Called by SolarSystemView once its 3D scene has finished building. The
+  // handoff animations (backdrop melt + solar arrival) only start at that
+  // moment, so they always play visibly from frame zero instead of being
+  // skipped while the scene was still mounting.
+  const handleSolarSceneReady = useCallback(() => {
+    setSolarReady(true);
+  }, []);
+
   // Landing -> Solar System: zoom out from the Earth backdrop first, then
   // bring the Solar System into view.
   const openSolarSystem = useCallback(() => {
@@ -159,16 +182,17 @@ export default function App() {
     clearFxTimer();
     applyFx('zoom-out-landing');
     fxTimerRef.current = window.setTimeout(() => {
+      setSolarReady(false);
       setRoute({ view: 'solar' });
       if (window.location.hash !== '#solar') {
         window.history.pushState({ view: 'solar' }, '', '#solar');
       }
       applyFx('enter-solar');
       fxTimerRef.current = window.setTimeout(() => {
-        applyFx('idle');
+        if (fxRef.current === 'enter-solar') applyFx('idle');
         fxTimerRef.current = null;
-      }, FX_ENTER_SOLAR_MS);
-    }, FX_ZOOM_OUT_MS);
+      }, FX_ENTER_SOLAR_FALLBACK_MS);
+    }, FX_LEAVE_SWAP_MS);
   }, [applyFx, clearFxTimer]);
 
   // Called by SolarSystemView after its camera has flown into the clicked planet.
@@ -192,6 +216,7 @@ export default function App() {
   const backToLanding = useCallback(() => {
     clearFxTimer();
     applyFx('idle');
+    setSolarReady(false);
     setRoute({ view: 'landing' });
     if (window.location.hash) {
       window.history.pushState(null, '', window.location.pathname + window.location.search);
@@ -205,22 +230,24 @@ export default function App() {
     clearFxTimer();
     applyFx('zoom-out-planet');
     fxTimerRef.current = window.setTimeout(() => {
+      setSolarReady(false);
       setRoute({ view: 'solar' });
       if (window.location.hash !== '#solar') {
         window.history.pushState({ view: 'solar' }, '', '#solar');
       }
       applyFx('enter-solar');
       fxTimerRef.current = window.setTimeout(() => {
-        applyFx('idle');
+        if (fxRef.current === 'enter-solar') applyFx('idle');
         fxTimerRef.current = null;
-      }, FX_ENTER_SOLAR_MS);
-    }, FX_ZOOM_OUT_MS);
+      }, FX_ENTER_SOLAR_FALLBACK_MS);
+    }, FX_LEAVE_SWAP_MS);
   }, [applyFx, clearFxTimer]);
 
   useEffect(() => {
     const handlePopState = () => {
       clearFxTimer();
       applyFx('idle');
+      setSolarReady(false);
       setRoute(getRouteFromHash());
     };
     window.addEventListener('popstate', handlePopState);
@@ -230,11 +257,15 @@ export default function App() {
   const earthStageClass =
     fx === 'zoom-out-landing' || fx === 'zoom-out-planet'
       ? 'earth-stage earth-stage--zoom-out'
-      : route.view === 'solar'
-        ? 'earth-stage earth-stage--hidden'
-        : fx === 'enter-planet'
-          ? 'earth-stage earth-stage--enter'
-          : 'earth-stage';
+      : fx === 'enter-solar'
+        ? solarReady
+          ? 'earth-stage earth-stage--behind-solar'
+          : 'earth-stage earth-stage--zoom-out'
+        : route.view === 'solar'
+          ? 'earth-stage earth-stage--hidden'
+          : fx === 'enter-planet'
+            ? 'earth-stage earth-stage--enter'
+            : 'earth-stage';
 
   return (
     <div
@@ -253,7 +284,15 @@ export default function App() {
           paused={false}
           onBack={backToLanding}
           onInteractBody={openBlankPageForBody}
-          className={fx === 'enter-solar' ? 'solar-stage--enter' : undefined}
+          onSceneReady={handleSolarSceneReady}
+          onEnterSettled={handleSolarEnterSettled}
+          className={
+            fx === 'enter-solar'
+              ? solarReady
+                ? 'solar-stage--enter'
+                : 'solar-stage--pending'
+              : undefined
+          }
         />
       )}
 
@@ -261,7 +300,7 @@ export default function App() {
         <div
           className={`page-stage ${
             fx === 'zoom-out-planet'
-              ? 'page-stage--fade-out'
+              ? 'page-stage--leave'
               : fx === 'enter-planet'
                 ? 'page-stage--enter'
                 : ''
@@ -274,10 +313,10 @@ export default function App() {
             onBackToLanding={backToLanding}
           />
         </div>
-      ) : (
+      ) : route.view === 'landing' ? (
         <div
           className={`page-stage relative z-10 w-full pointer-events-none ${
-            fx === 'zoom-out-landing' ? 'page-stage--fade-out' : ''
+            fx === 'zoom-out-landing' ? 'page-stage--leave' : ''
           }`}
         >
         {/* Top Bar (3-zone contract) */}
@@ -567,7 +606,7 @@ export default function App() {
           </div>
         </footer>
       </div>
-      )}
+      ) : null}
 
       {fx !== 'idle' && (
         <div
