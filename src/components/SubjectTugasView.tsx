@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   ArrowLeft,
+  Check,
   Download,
   ExternalLink,
   Eye,
@@ -18,6 +19,7 @@ import {
   Link2,
   Maximize2,
   Minimize2,
+  Pencil,
   Plus,
   StickyNote,
   Trash2,
@@ -121,6 +123,13 @@ export function SubjectTugasView({
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Edit Judul & Deskripsi modal state
+  const [editTargetId, setEditTargetId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editSummary, setEditSummary] = useState('');
+  const [isEditSaving, setIsEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fullscreenButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -186,6 +195,8 @@ export function SubjectTugasView({
   const enterFullscreen = useCallback(async () => {
     setIsAddOpen(false);
     setFormError(null);
+    setEditTargetId(null);
+    setEditError(null);
     setIsFullscreen(true);
     try {
       if (!document.fullscreenElement) {
@@ -228,6 +239,9 @@ export function SubjectTugasView({
       if (e.key !== 'Escape') return;
       if (isAddOpen) {
         setIsAddOpen(false);
+      } else if (editTargetId) {
+        setEditTargetId(null);
+        setEditError(null);
       } else if (isFullscreen) {
         void exitFullscreen();
       } else {
@@ -236,12 +250,74 @@ export function SubjectTugasView({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [exitFullscreen, isAddOpen, isFullscreen, onBackToSolar]);
+  }, [editTargetId, exitFullscreen, isAddOpen, isFullscreen, onBackToSolar]);
 
   const selectedFile = useMemo(
     () => assignments.find((item) => item.id === selectedId) ?? assignments[0] ?? null,
     [assignments, selectedId],
   );
+
+  const editTarget = useMemo(
+    () => assignments.find((item) => item.id === editTargetId) ?? null,
+    [assignments, editTargetId],
+  );
+
+  const closeEditModal = () => {
+    setEditTargetId(null);
+    setEditError(null);
+  };
+
+  const openEditModal = (file: StoredTugas) => {
+    setEditTargetId(file.id);
+    setEditTitle(file.title);
+    setEditSummary(file.summary);
+    setEditError(null);
+    setIsEditSaving(false);
+  };
+
+  const handleEditTugas = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setEditError(null);
+
+    const trimmedTitle = editTitle.trim();
+    if (!trimmedTitle) {
+      setEditError('Judul tugas wajib diisi.');
+      return;
+    }
+
+    const trimmedSummary = editSummary.trim();
+    if (trimmedTitle === editTarget.title && trimmedSummary === editTarget.summary) {
+      closeEditModal();
+      return;
+    }
+
+    // Keep the file/link, kind, meta, and upload date untouched; only update
+    // the editable title and description.
+    const updatedTugas: StoredTugas = {
+      ...editTarget,
+      title: trimmedTitle,
+      summary: trimmedSummary,
+    };
+
+    setIsEditSaving(true);
+    try {
+      await saveTugas(updatedTugas);
+      setAssignments((prev) =>
+        prev.map((item) => (item.id === updatedTugas.id ? updatedTugas : item)),
+      );
+      setSelectedId(updatedTugas.id);
+      setEditTargetId(null);
+    } catch (error) {
+      setEditError(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Gagal menyimpan perubahan. Silakan coba lagi.',
+      );
+    } finally {
+      setIsEditSaving(false);
+    }
+  };
 
   const openAddModal = () => {
     setFormError(null);
@@ -609,12 +685,18 @@ export function SubjectTugasView({
                         <h3 className="text-lg font-bold text-white mb-2.5 leading-snug tracking-[-0.01em] text-pretty break-words">
                           {file.title}
                         </h3>
-                        <p className="text-sm text-slate-100/75 leading-relaxed text-pretty break-words">
-                          {file.summary}
-                        </p>
+                        {file.summary ? (
+                          <p className="text-sm text-slate-100/75 leading-relaxed text-pretty break-words">
+                            {file.summary}
+                          </p>
+                        ) : (
+                          <p className="text-sm italic text-slate-100/40 leading-relaxed">
+                            Belum ada deskripsi.
+                          </p>
+                        )}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.08]">
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-white/[0.08]">
                         <button
                           type="button"
                           onClick={() => handleSelectAndScroll(file.id)}
@@ -624,15 +706,27 @@ export function SubjectTugasView({
                           <span>{isSelected ? 'Sedang Dibuka' : 'Buka File'}</span>
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTugas(file.id)}
-                          aria-label={`Hapus ${file.title}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/[0.05] border border-white/10 text-white/65 font-medium text-xs hover:bg-rose-500/15 hover:border-rose-400/40 hover:text-rose-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Hapus</span>
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(file)}
+                            aria-label={`Edit judul dan deskripsi ${file.title}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/[0.05] border border-white/10 text-white/75 font-medium text-xs hover:bg-emerald-500/15 hover:border-emerald-400/40 hover:text-emerald-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTugas(file.id)}
+                            aria-label={`Hapus ${file.title}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/[0.05] border border-white/10 text-white/65 font-medium text-xs hover:bg-rose-500/15 hover:border-rose-400/40 hover:text-rose-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Hapus</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
@@ -691,9 +785,24 @@ export function SubjectTugasView({
                   <p className="type-meta text-emerald-300/90 mb-4">
                     {selectedFile.meta}
                   </p>
-                  <p className="text-base text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-7 break-words">
-                    {selectedFile.summary}
-                  </p>
+                  {selectedFile.summary ? (
+                    <p className="text-base text-slate-100/75 max-w-xl leading-relaxed text-pretty mb-5 break-words">
+                      {selectedFile.summary}
+                    </p>
+                  ) : (
+                    <p className="text-base italic text-slate-100/45 max-w-xl leading-relaxed mb-5">
+                      Belum ada deskripsi.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(selectedFile)}
+                    aria-label={`Edit judul dan deskripsi ${selectedFile.title}`}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 mb-6 rounded-full bg-white/[0.05] border border-white/10 text-white/75 font-semibold text-xs hover:bg-emerald-500/15 hover:border-emerald-400/40 hover:text-emerald-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Edit Judul & Deskripsi</span>
+                  </button>
                 </>
               ) : (
                 <>
@@ -808,9 +917,11 @@ export function SubjectTugasView({
                   <h3 className="text-xl font-bold text-white mb-2 max-w-md text-balance">
                     {selectedFile.title}
                   </h3>
-                  <p className="text-sm text-slate-100/75 max-w-md mb-4 leading-relaxed text-pretty">
-                    {selectedFile.summary}
-                  </p>
+                  {selectedFile.summary && (
+                    <p className="text-sm text-slate-100/75 max-w-md mb-4 leading-relaxed text-pretty">
+                      {selectedFile.summary}
+                    </p>
+                  )}
                   <p className="type-meta font-medium text-emerald-300/80 break-all max-w-md mb-6 leading-relaxed">
                     {selectedFile.externalUrl}
                   </p>
@@ -832,9 +943,11 @@ export function SubjectTugasView({
                   <h3 className="text-xl font-bold text-white mb-2 max-w-lg text-balance">
                     {selectedFile.fileName || selectedFile.title}
                   </h3>
-                  <p className="text-sm text-slate-100/75 max-w-md mb-6 leading-relaxed text-pretty">
-                    {selectedFile.summary}
-                  </p>
+                  {selectedFile.summary && (
+                    <p className="text-sm text-slate-100/75 max-w-md mb-6 leading-relaxed text-pretty">
+                      {selectedFile.summary}
+                    </p>
+                  )}
                   <a
                     href={activePreviewUrl}
                     download={selectedFile.fileName || selectedFile.title}
@@ -852,9 +965,15 @@ export function SubjectTugasView({
                   <h3 className="text-2xl font-bold text-white mb-4 tracking-[-0.01em] text-balance">
                     {selectedFile.title}
                   </h3>
-                  <p className="text-base text-slate-100/80 leading-[1.75] whitespace-pre-wrap text-pretty break-words">
-                    {selectedFile.summary}
-                  </p>
+                  {selectedFile.summary ? (
+                    <p className="text-base text-slate-100/80 leading-[1.75] whitespace-pre-wrap text-pretty break-words">
+                      {selectedFile.summary}
+                    </p>
+                  ) : (
+                    <p className="text-base italic text-slate-100/45 leading-[1.75]">
+                      Belum ada deskripsi.
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -1134,6 +1253,120 @@ export function SubjectTugasView({
                 >
                   <Plus className="w-4 h-4" />
                   <span>{isSaving ? 'Menyimpan...' : 'Simpan Tugas'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Judul & Deskripsi Modal */}
+      {editTarget && (
+        <div
+          className="fixed inset-0 z-[800] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm pointer-events-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-tugas-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeEditModal();
+          }}
+        >
+          <div className="w-full max-w-lg bg-[#0b1222] border border-white/15 rounded-3xl p-6 sm:p-8 shadow-[0_30px_80px_rgba(0,0,0,0.85)] max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-4 mb-5">
+              <div className="min-w-0">
+                <p className="type-label text-emerald-300 mb-1">
+                  {title}
+                </p>
+                <h2
+                  id="edit-tugas-modal-title"
+                  className="text-xl sm:text-2xl font-extrabold text-white tracking-tight"
+                >
+                  Edit Judul & Deskripsi
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeEditModal}
+                aria-label="Tutup"
+                className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/[0.12] transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 min-w-0 mb-5">
+              <span className="type-label-quiet shrink-0 px-2.5 py-1 rounded-full bg-emerald-500/12 border border-emerald-400/25 text-emerald-300">
+                {getKindBadge(editTarget.kind)}
+              </span>
+              {editTarget.fileName && (
+                <span className="type-meta min-w-0 truncate text-white/50">
+                  {editTarget.fileName}
+                </span>
+              )}
+            </div>
+
+            <form onSubmit={handleEditTugas} className="flex flex-col gap-4">
+              <p className="text-xs text-white/55 leading-relaxed">
+                Perbarui judul dan deskripsi tugas. File, tautan, dan tanggal unggah tidak berubah.
+              </p>
+
+              <div>
+                <label
+                  htmlFor="edit-tugas-title"
+                  className="block text-xs font-semibold text-white/80 mb-1.5"
+                >
+                  Judul Tugas
+                </label>
+                <input
+                  id="edit-tugas-title"
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  placeholder={`Contoh: Tugas ${title} Bab 3`}
+                  autoFocus
+                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950/80 border border-white/15 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-emerald-400"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="edit-tugas-summary"
+                  className="block text-xs font-semibold text-white/80 mb-1.5"
+                >
+                  Deskripsi Tugas
+                </label>
+                <textarea
+                  id="edit-tugas-summary"
+                  rows={5}
+                  value={editSummary}
+                  onChange={(e) => setEditSummary(e.target.value)}
+                  placeholder="Tulis deskripsi atau catatan tugas..."
+                  className="w-full px-4 py-2.5 rounded-xl bg-slate-950/80 border border-white/15 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-emerald-400 resize-y leading-relaxed"
+                />
+              </div>
+
+              {editError && (
+                <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-400/25 rounded-xl px-3.5 py-2.5">
+                  {editError}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={closeEditModal}
+                  className="px-5 py-2.5 rounded-full bg-white/[0.06] border border-white/15 text-white text-sm font-semibold hover:bg-white/[0.12] transition-colors cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isEditSaving}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-500 text-emerald-950 text-sm font-bold hover:brightness-105 disabled:opacity-60 transition-all cursor-pointer"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{isEditSaving ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
                 </button>
               </div>
             </form>
