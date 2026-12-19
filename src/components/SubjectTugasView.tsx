@@ -39,6 +39,9 @@ import {
 interface SubjectTugasViewProps {
   bodyId: CelestialBodyId;
   title: string;
+  isFullscreen: boolean;
+  onEnterFullscreen: () => Promise<void> | void;
+  onExitFullscreen: () => Promise<void> | void;
   onBackToSolar: () => void;
   onBackToLanding: () => void;
 }
@@ -102,6 +105,9 @@ function getKindIcon(kind: TugasKind) {
 export function SubjectTugasView({
   bodyId,
   title,
+  isFullscreen,
+  onEnterFullscreen,
+  onExitFullscreen,
   onBackToSolar,
   onBackToLanding,
 }: SubjectTugasViewProps) {
@@ -109,7 +115,6 @@ export function SubjectTugasView({
   const [isLoading, setIsLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [objectUrls, setObjectUrls] = useState<Record<string, string>>({});
-  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Add Tugas modal state
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -172,66 +177,32 @@ export function SubjectTugasView({
     };
   }, [assignments]);
 
-  const focusFullscreenButton = useCallback(() => {
+  const exitFullscreen = useCallback(() => {
+    void onExitFullscreen();
     window.requestAnimationFrame(() => {
       fullscreenButtonRef.current?.focus({ preventScroll: true });
     });
-  }, []);
-
-  const exitFullscreen = useCallback(async () => {
-    setIsFullscreen(false);
-    focusFullscreenButton();
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      }
-    } catch {
-      // The page-level fullscreen mode still works without the Fullscreen API.
-    }
-  }, [focusFullscreenButton]);
+  }, [onExitFullscreen]);
 
   // Page-level fullscreen ("mode layar penuh"): hides every add-tugas control
-  // so the page only presents tugas that have already been uploaded.
-  const enterFullscreen = useCallback(async () => {
+  // and all edit/delete controls so the page only presents uploaded tugas.
+  const enterFullscreen = useCallback(() => {
     setIsAddOpen(false);
     setFormError(null);
     setEditTargetId(null);
     setEditError(null);
-    setIsFullscreen(true);
-    try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen?.();
-      }
-    } catch {
-      // Fall back to the in-page fullscreen mode (e.g. iPhone Safari).
-    }
-  }, []);
+    void onEnterFullscreen();
+  }, [onEnterFullscreen]);
 
-  // Mirror native fullscreen exits (Esc, browser UI) back into our mode.
+  // Close editing UI whenever presentation mode becomes active, including
+  // when fullscreen was entered from the main page before this view mounted.
   useEffect(() => {
     if (!isFullscreen) return;
-
-    const handleFullscreenChange = () => {
-      if (!document.fullscreenElement) {
-        setIsFullscreen(false);
-      }
-    };
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-
-    return () => {
-      document.removeEventListener('fullscreenchange', handleFullscreenChange);
-    };
+    setIsAddOpen(false);
+    setFormError(null);
+    setEditTargetId(null);
+    setEditError(null);
   }, [isFullscreen]);
-
-  // Never leave native fullscreen behind if this view unmounts.
-  useEffect(
-    () => () => {
-      if (document.fullscreenElement) {
-        void document.exitFullscreen().catch(() => {});
-      }
-    },
-    [],
-  );
 
   // Escape key: close modal first, then leave fullscreen, then navigate back.
   useEffect(() => {
@@ -243,7 +214,7 @@ export function SubjectTugasView({
         setEditTargetId(null);
         setEditError(null);
       } else if (isFullscreen) {
-        void exitFullscreen();
+        exitFullscreen();
       } else {
         onBackToSolar();
       }
@@ -521,7 +492,7 @@ export function SubjectTugasView({
               title={
                 isFullscreen
                   ? 'Keluar dari layar penuh (Esc)'
-                  : 'Layar penuh: sembunyikan tombol tambah tugas'
+                  : 'Layar penuh: sembunyikan tombol tambah, edit, dan hapus'
               }
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-sm font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
                 isFullscreen
@@ -706,27 +677,29 @@ export function SubjectTugasView({
                           <span>{isSelected ? 'Sedang Dibuka' : 'Buka File'}</span>
                         </button>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(file)}
-                            aria-label={`Edit judul dan deskripsi ${file.title}`}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/[0.05] border border-white/10 text-white/75 font-medium text-xs hover:bg-emerald-500/15 hover:border-emerald-400/40 hover:text-emerald-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            <span>Edit</span>
-                          </button>
+                        {!isFullscreen && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(file)}
+                              aria-label={`Edit judul dan deskripsi ${file.title}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/[0.05] border border-white/10 text-white/75 font-medium text-xs hover:bg-emerald-500/15 hover:border-emerald-400/40 hover:text-emerald-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTugas(file.id)}
-                            aria-label={`Hapus ${file.title}`}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/[0.05] border border-white/10 text-white/65 font-medium text-xs hover:bg-rose-500/15 hover:border-rose-400/40 hover:text-rose-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Hapus</span>
-                          </button>
-                        </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTugas(file.id)}
+                              aria-label={`Hapus ${file.title}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/[0.05] border border-white/10 text-white/65 font-medium text-xs hover:bg-rose-500/15 hover:border-rose-400/40 hover:text-rose-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Hapus</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -794,15 +767,17 @@ export function SubjectTugasView({
                       Belum ada deskripsi.
                     </p>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(selectedFile)}
-                    aria-label={`Edit judul dan deskripsi ${selectedFile.title}`}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 mb-6 rounded-full bg-white/[0.05] border border-white/10 text-white/75 font-semibold text-xs hover:bg-emerald-500/15 hover:border-emerald-400/40 hover:text-emerald-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                    <span>Edit Judul & Deskripsi</span>
-                  </button>
+                  {!isFullscreen && (
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(selectedFile)}
+                      aria-label={`Edit judul dan deskripsi ${selectedFile.title}`}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 mb-6 rounded-full bg-white/[0.05] border border-white/10 text-white/75 font-semibold text-xs hover:bg-emerald-500/15 hover:border-emerald-400/40 hover:text-emerald-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Edit Judul & Deskripsi</span>
+                    </button>
+                  )}
                 </>
               ) : (
                 <>

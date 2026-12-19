@@ -4,6 +4,9 @@ import { SubjectTugasView } from './SubjectTugasView';
 
 interface BlankPageProps {
   bodyId: CelestialBodyId;
+  isFullscreen: boolean;
+  onEnterFullscreen: () => Promise<void> | void;
+  onExitFullscreen: () => Promise<void> | void;
   onBackToSolar: () => void;
   onBackToLanding: () => void;
 }
@@ -25,7 +28,14 @@ export const BODY_SUBJECT_TITLES: Record<CelestialBodyId, string> = {
   eris: 'BK',
 };
 
-export function BlankPage({ bodyId, onBackToSolar, onBackToLanding }: BlankPageProps) {
+export function BlankPage({
+  bodyId,
+  isFullscreen,
+  onEnterFullscreen,
+  onExitFullscreen,
+  onBackToSolar,
+  onBackToLanding,
+}: BlankPageProps) {
   const title = BODY_SUBJECT_TITLES[bodyId];
 
   useEffect(() => {
@@ -41,6 +51,9 @@ export function BlankPage({ bodyId, onBackToSolar, onBackToLanding }: BlankPageP
     <SubjectTugasView
       bodyId={bodyId}
       title={title}
+      isFullscreen={isFullscreen}
+      onEnterFullscreen={onEnterFullscreen}
+      onExitFullscreen={onExitFullscreen}
       onBackToSolar={onBackToSolar}
       onBackToLanding={onBackToLanding}
     />

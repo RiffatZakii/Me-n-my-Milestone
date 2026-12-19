@@ -9,6 +9,8 @@ import {
   BarChart3,
   GitBranch,
   Globe,
+  Maximize2,
+  Minimize2,
   ShieldCheck,
   Users,
   Zap,
@@ -132,8 +134,60 @@ export default function App() {
   const [route, setRoute] = useState<RouteState>(getRouteFromHash);
   const [fx, setFx] = useState<FxState>('idle');
   const [solarReady, setSolarReady] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const fxRef = useRef<FxState>('idle');
   const fxTimerRef = useRef<number | null>(null);
+
+  const enterFullscreen = useCallback(async () => {
+    setIsFullscreen(true);
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen?.();
+      }
+    } catch {
+      // Page-level fullscreen still works when the Fullscreen API is blocked.
+    }
+  }, []);
+
+  const exitFullscreen = useCallback(async () => {
+    setIsFullscreen(false);
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // The page-level fullscreen mode still works without the Fullscreen API.
+    }
+  }, []);
+
+  // Keep our mode in sync when the browser leaves native fullscreen (Esc or
+  // browser UI). The page-level state remains the source of truth for controls.
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
+  }, []);
+
+  // Esc leaves fullscreen from the main page and solar view. Subject pages own
+  // their Escape order (modal -> fullscreen -> navigate back).
+  useEffect(() => {
+    if (!isFullscreen || route.view === 'blank') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        void exitFullscreen();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [exitFullscreen, isFullscreen, route.view]);
 
   const applyFx = useCallback((next: FxState) => {
     fxRef.current = next;
@@ -271,6 +325,7 @@ export default function App() {
     <div
       className="relative min-h-screen text-slate-50 selection:bg-emerald-400/30 selection:text-emerald-100"
       data-view-transition={fx}
+      data-page-fullscreen={isFullscreen}
     >
       <div className={earthStageClass}>
         <EarthCanvas
@@ -309,6 +364,9 @@ export default function App() {
           <BlankPage
             key={route.bodyId}
             bodyId={route.bodyId}
+            isFullscreen={isFullscreen}
+            onEnterFullscreen={enterFullscreen}
+            onExitFullscreen={exitFullscreen}
             onBackToSolar={backFromBlank}
             onBackToLanding={backToLanding}
           />
@@ -364,13 +422,45 @@ export default function App() {
               </a>
             </nav>
 
-            <button
-              type="button"
-              onClick={openSolarSystem}
-              className="px-4 py-2 rounded-full bg-white/[0.08] border border-white/15 text-white text-sm font-semibold hover:bg-white/[0.15] hover:border-white/30 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400"
-            >
-              Solar System
-            </button>
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={isFullscreen ? exitFullscreen : enterFullscreen}
+                aria-label={
+                  isFullscreen
+                    ? 'Keluar dari mode layar penuh'
+                    : 'Masuk ke mode layar penuh'
+                }
+                aria-pressed={isFullscreen}
+                title={
+                  isFullscreen
+                    ? 'Keluar dari layar penuh (Esc)'
+                    : 'Layar penuh: tampilkan halaman tanpa elemen browser'
+                }
+                className={`inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-full border text-sm font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+                  isFullscreen
+                    ? 'bg-emerald-400 border-emerald-300 text-emerald-950 hover:bg-emerald-300'
+                    : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/[0.15] hover:border-white/30'
+                }`}
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4" />
+                ) : (
+                  <Maximize2 className="w-4 h-4" />
+                )}
+                <span className="hidden sm:inline">
+                  {isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={openSolarSystem}
+                className="px-4 py-2 rounded-full bg-white/[0.08] border border-white/15 text-white text-sm font-semibold hover:bg-white/[0.15] hover:border-white/30 transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-emerald-400"
+              >
+                Solar System
+              </button>
+            </div>
           </div>
         </header>
 
