@@ -56,6 +56,25 @@ const FX_ENTER_SOLAR_MS = 700;
 const FX_ENTER_PLANET_MS = 760;
 // Keep the fallback well past the 700ms `solar-arrive` animation.
 const FX_ENTER_SOLAR_FALLBACK_MS = FX_ENTER_SOLAR_MS + 1900;
+// Back can leave native fullscreen a few hundred ms before or after history
+// traversal (browser exit animation), so keep treating nearby exits as Back.
+const NAV_FULLSCREEN_GRACE_MS = 1500;
+
+type KeyboardLockApi = {
+  lock?: (keys?: string[]) => Promise<void>;
+  unlock?: () => void;
+};
+
+function getKeyboardLock(): KeyboardLockApi | undefined {
+  return (navigator as Navigator & { keyboard?: KeyboardLockApi }).keyboard;
+}
+
+function isCoarsePointerDevice(): boolean {
+  return (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
 
 function getRouteFromHash(): RouteState {
   const hash = window.location.hash;
@@ -135,44 +154,250 @@ export default function App() {
   const [fx, setFx] = useState<FxState>('idle');
   const [solarReady, setSolarReady] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const isFullscreenRef = useRef(false);
+  const explicitExitRef = useRef(false);
+  const pendingNativeExitRef = useRef(false);
+  const nativeExitTimerRef = useRef<number | null>(null);
+  const pendingRestoreRef = useRef(false);
+  const nativeLostRef = useRef(false);
+  const lastNavigationAtRef = useRef(0);
   const fxRef = useRef<FxState>('idle');
   const fxTimerRef = useRef<number | null>(null);
 
+  const clearNativeExitTimer = useCallback(() => {
+    if (nativeExitTimerRef.current !== null) {
+      window.clearTimeout(nativeExitTimerRef.current);
+      nativeExitTimerRef.current = null;
+    }
+  }, []);
+
+  const lockEscapeKey = useCallback(() => {
+    const keyboard = getKeyboardLock();
+    if (!keyboard?.lock) return;
+    // Keyboard Lock keeps Esc inside the page while native fullscreen is
+    // active, so modal -> fullscreen -> back Escape ordering still works.
+    keyboard
+      .lock(['Escape'])
+      .then(() => {
+        if (!document.fullscreenElement || !isFullscreenRef.current) {
+          try {
+            keyboard.unlock?.();
+          } catch {
+            // Ignore unlock errors after the native fullscreen already ended.
+          }
+        }
+      })
+      .catch(() => {
+        // Keyboard Lock is an enhancement; the fullscreenchange fallback still
+        // lets Escape leave fullscreen.
+      });
+  }, []);
+
+  const unlockEscapeKey = useCallback(() => {
+    try {
+      getKeyboardLock()?.unlock?.();
+    } catch {
+      // Keyboard Lock is an enhancement; ignore unsupported/failed unlocks.
+    }
+  }, []);
+
+  const leavePageFullscreen = useCallback(() => {
+    clearNativeExitTimer();
+    pendingNativeExitRef.current = false;
+    pendingRestoreRef.current = false;
+    nativeLostRef.current = false;
+    if (!isFullscreenRef.current) return;
+    isFullscreenRef.current = false;
+    setIsFullscreen(false);
+  }, [clearNativeExitTimer]);
+
+  const requestNativeFullscreen = useCallback(
+    (fromGesture: boolean) => {
+      if (!isFullscreenRef.current || document.fullscreenElement) {
+        if (fromGesture) pendingRestoreRef.current = false;
+        return;
+      }
+      const request = document.documentElement.requestFullscreen;
+      if (!request) {
+        pendingRestoreRef.current = false;
+        return;
+      }
+      if (fromGesture) pendingRestoreRef.current = false;
+      try {
+        const result = request.call(document.documentElement);
+        if (result && typeof result.then === 'function') {
+          result
+            .then(() => {
+              if (isFullscreenRef.current && document.fullscreenElement) {
+                nativeLostRef.current = false;
+                pendingRestoreRef.current = false;
+                lockEscapeKey();
+              }
+            })
+            .catch(() => {
+              // Retry on the next user gesture when a navigation dropped it.
+            });
+        }
+      } catch {
+        // Fullscreen API unavailable/blocked: page-level mode still applies.
+      }
+    },
+    [lockEscapeKey],
+  );
+
+  const armNativeRestore = useCallback(() => {
+    if (!isFullscreenRef.current) return;
+    nativeLostRef.current = true;
+    pendingRestoreRef.current = true;
+    requestNativeFullscreen(false);
+  }, [requestNativeFullscreen]);
+
   const enterFullscreen = useCallback(async () => {
+    clearNativeExitTimer();
+    pendingNativeExitRef.current = false;
+    pendingRestoreRef.current = false;
+    nativeLostRef.current = false;
+    isFullscreenRef.current = true;
     setIsFullscreen(true);
     try {
       if (!document.fullscreenElement) {
         await document.documentElement.requestFullscreen?.();
       }
+      if (document.fullscreenElement && isFullscreenRef.current) {
+        lockEscapeKey();
+      }
     } catch {
       // Page-level fullscreen still works when the Fullscreen API is blocked.
     }
-  }, []);
+  }, [clearNativeExitTimer, lockEscapeKey]);
 
   const exitFullscreen = useCallback(async () => {
+    clearNativeExitTimer();
+    pendingNativeExitRef.current = false;
+    pendingRestoreRef.current = false;
+    nativeLostRef.current = false;
+    isFullscreenRef.current = false;
     setIsFullscreen(false);
+    unlockEscapeKey();
+    if (!document.fullscreenElement) {
+      explicitExitRef.current = false;
+      return;
+    }
+    explicitExitRef.current = true;
     try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      }
+      await document.exitFullscreen();
     } catch {
       // The page-level fullscreen mode still works without the Fullscreen API.
+    } finally {
+      explicitExitRef.current = false;
     }
-  }, []);
+  }, [clearNativeExitTimer, unlockEscapeKey]);
 
-  // Keep our mode in sync when the browser leaves native fullscreen (Esc or
-  // browser UI). The page-level state remains the source of truth for controls.
+  // Navigating (in-app Back, browser Back, or solar/planet transitions) must
+  // never drop the page-level fullscreen mode. If the browser left native
+  // fullscreen as part of Back, remember that and re-enter it on the next
+  // user gesture.
+  const markNavigation = useCallback(() => {
+    lastNavigationAtRef.current = Date.now();
+    if (!isFullscreenRef.current) return;
+    if (pendingNativeExitRef.current) {
+      pendingNativeExitRef.current = false;
+      nativeLostRef.current = true;
+      clearNativeExitTimer();
+    }
+    if (nativeLostRef.current && !document.fullscreenElement) {
+      armNativeRestore();
+    }
+  }, [armNativeRestore, clearNativeExitTimer]);
+
+  // Track native fullscreen exits. Back/navigation exits keep our mode active;
+  // only an explicit toggle/Escape exit or an unexplained desktop exit (Esc
+  // without Keyboard Lock, browser UI) leaves page-level fullscreen.
   useEffect(() => {
     const handleFullscreenChange = () => {
-      if (!document.fullscreenElement) {
-        setIsFullscreen(false);
+      if (document.fullscreenElement) {
+        clearNativeExitTimer();
+        pendingNativeExitRef.current = false;
+        pendingRestoreRef.current = false;
+        nativeLostRef.current = false;
+        return;
       }
+
+      unlockEscapeKey();
+
+      if (explicitExitRef.current) {
+        explicitExitRef.current = false;
+        pendingNativeExitRef.current = false;
+        clearNativeExitTimer();
+        return;
+      }
+
+      if (!isFullscreenRef.current) {
+        pendingNativeExitRef.current = false;
+        clearNativeExitTimer();
+        return;
+      }
+
+      nativeLostRef.current = true;
+
+      if (Date.now() - lastNavigationAtRef.current <= NAV_FULLSCREEN_GRACE_MS) {
+        armNativeRestore();
+        return;
+      }
+
+      // Touch-first browsers use Back to leave native fullscreen. Keep the
+      // page-level mode (and restore native fullscreen on the next gesture)
+      // instead of treating it like Escape.
+      if (isCoarsePointerDevice()) {
+        return;
+      }
+
+      // Desktop: give a nearly simultaneous Back/popstate a moment to arrive
+      // before treating the native exit as Escape/browser UI.
+      pendingNativeExitRef.current = true;
+      clearNativeExitTimer();
+      nativeExitTimerRef.current = window.setTimeout(() => {
+        nativeExitTimerRef.current = null;
+        if (!pendingNativeExitRef.current) return;
+        pendingNativeExitRef.current = false;
+        leavePageFullscreen();
+      }, 450);
     };
+
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     return () => {
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      clearNativeExitTimer();
+      unlockEscapeKey();
     };
-  }, []);
+  }, [
+    armNativeRestore,
+    clearNativeExitTimer,
+    leavePageFullscreen,
+    unlockEscapeKey,
+  ]);
+
+  // While our page-level mode is on, a tap is the next chance to re-enter
+  // native fullscreen if a Back navigation dropped it. Skip the explicit
+  // "exit fullscreen" button so exiting still works.
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const handleGesture = (event: PointerEvent) => {
+      if (!pendingRestoreRef.current || document.fullscreenElement) return;
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest('button[aria-label="Keluar dari mode layar penuh"]')
+      ) {
+        return;
+      }
+      requestNativeFullscreen(true);
+    };
+    window.addEventListener('pointerdown', handleGesture, true);
+    return () => {
+      window.removeEventListener('pointerdown', handleGesture, true);
+    };
+  }, [isFullscreen, requestNativeFullscreen]);
 
   // Esc leaves fullscreen from the main page and solar view. Subject pages own
   // their Escape order (modal -> fullscreen -> navigate back).
@@ -233,6 +458,7 @@ export default function App() {
   // bring the Solar System into view.
   const openSolarSystem = useCallback(() => {
     if (fxRef.current !== 'idle') return;
+    markNavigation();
     clearFxTimer();
     applyFx('zoom-out-landing');
     fxTimerRef.current = window.setTimeout(() => {
@@ -247,11 +473,12 @@ export default function App() {
         fxTimerRef.current = null;
       }, FX_ENTER_SOLAR_FALLBACK_MS);
     }, FX_LEAVE_SWAP_MS);
-  }, [applyFx, clearFxTimer]);
+  }, [applyFx, clearFxTimer, markNavigation]);
 
   // Called by SolarSystemView after its camera has flown into the clicked planet.
   const openBlankPageForBody = useCallback(
     (bodyId: CelestialBodyId) => {
+      markNavigation();
       clearFxTimer();
       setRoute({ view: 'blank', bodyId });
       const targetHash = `#blank/${bodyId}`;
@@ -264,10 +491,11 @@ export default function App() {
         fxTimerRef.current = null;
       }, FX_ENTER_PLANET_MS);
     },
-    [applyFx, clearFxTimer],
+    [applyFx, clearFxTimer, markNavigation],
   );
 
   const backToLanding = useCallback(() => {
+    markNavigation();
     clearFxTimer();
     applyFx('idle');
     setSolarReady(false);
@@ -275,12 +503,13 @@ export default function App() {
     if (window.location.hash) {
       window.history.pushState(null, '', window.location.pathname + window.location.search);
     }
-  }, [applyFx, clearFxTimer]);
+  }, [applyFx, clearFxTimer, markNavigation]);
 
   // Planet -> Solar System: zoom out from the planet backdrop and fade the
   // page away before revealing the Solar System.
   const backFromBlank = useCallback(() => {
     if (fxRef.current !== 'idle') return;
+    markNavigation();
     clearFxTimer();
     applyFx('zoom-out-planet');
     fxTimerRef.current = window.setTimeout(() => {
@@ -295,10 +524,11 @@ export default function App() {
         fxTimerRef.current = null;
       }, FX_ENTER_SOLAR_FALLBACK_MS);
     }, FX_LEAVE_SWAP_MS);
-  }, [applyFx, clearFxTimer]);
+  }, [applyFx, clearFxTimer, markNavigation]);
 
   useEffect(() => {
     const handlePopState = () => {
+      markNavigation();
       clearFxTimer();
       applyFx('idle');
       setSolarReady(false);
@@ -306,7 +536,7 @@ export default function App() {
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [applyFx, clearFxTimer]);
+  }, [applyFx, clearFxTimer, markNavigation]);
 
   const earthStageClass =
     fx === 'zoom-out-landing' || fx === 'zoom-out-planet'
